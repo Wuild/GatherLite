@@ -65,7 +65,7 @@ function Fishing:Refresh()
     -- Explicit searches show the chosen fish. Otherwise use each map's Fishing filter.
     local reference=selected or GatherLite.db.global.usePredefined
     local worldEnabled=reference and worldOptions.enabled and
-        (selected or GatherLite:GetNodeTracking("worldmap","fishing"))
+        (selected or (not addon.worldMapRouteSelection and GatherLite:GetNodeTracking("worldmap","fishing")))
     local miniEnabled=reference and miniOptions.enabled and
         (selected or GatherLite:GetNodeTracking("minimap","fishing"))
     if not worldEnabled and not miniEnabled then return end
@@ -177,6 +177,7 @@ function Fishing:Refresh()
     end
 end
 function Fishing.setup()
+    GatherLite:On("worldmap:route-selection",function() Fishing:Refresh() end)
     GatherLite:On("settings:update",function() Fishing:Refresh() end)
     local frame,elapsedTotal,restored,lastWorld,lastPlayer=CreateFrame("Frame"),0,false
     frame:SetScript("OnUpdate",function(_,elapsed)

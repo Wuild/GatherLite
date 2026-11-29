@@ -50,6 +50,17 @@ function OpenMap:ClearHover()
     self.hovered = nil
 end
 
+function OpenMap:RefreshRouteSelection()
+    self.dirty = true
+    local selected = addon.worldMapRouteSelection
+    if not selected then return end
+    self:ClearHover()
+    self.cells = {}
+    for node, pin in pairs(self.pins) do
+        if not selected[node.object] then pin.texture:Hide() end
+    end
+end
+
 function OpenMap:Release(node, pin)
     self.pins[node] = nil
     pin.fade:Stop()
@@ -145,6 +156,8 @@ function OpenMap:PlacePin(node, rect, object, options)
         pin.fadeAlpha:SetToAlpha(options.opacity)
         texture:Show()
         pin.fade:Play()
+    elseif not texture:IsShown() then
+        texture:Show()
     end
     local cx, cy = math.floor(pin.x / HOVER_CELL), math.floor(pin.y / HOVER_CELL)
     local column = self.cells[cx]
@@ -155,6 +168,7 @@ function OpenMap:PlacePin(node, rect, object, options)
 end
 
 function OpenMap:Refill(bounds, options, keepExisting)
+    local selected = addon.worldMapRouteSelection
     local visible, objects, batches = {}, {}, {}
     local count = 0
     local work = 0
@@ -197,7 +211,8 @@ function OpenMap:Refill(bounds, options, keepExisting)
     for _, batch in ipairs(batches) do
         local rect = batch.rect
         for _, node in ipairs(batch.nodes) do
-            if not node.predefined or GatherLite.db.global.usePredefined then
+            if (not selected or selected[node.object])
+                and (not node.predefined or GatherLite.db.global.usePredefined) then
                 local object = objects[node.object]
                 if object == nil then
                     object = not GatherLite:IsIgnored(node.object) and GatherLite:GetNodeObject(node.object)

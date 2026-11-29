@@ -5,6 +5,7 @@ import json
 import re
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 
 from package_forever import build_package, prepare_package
@@ -39,6 +40,12 @@ class PackageTests(unittest.TestCase):
         payload, _, _ = prepare_package(REPOSITORY, VERSION)
         self.assertIn("Bindings.xml", payload)
         self.assertIn(b"GatherLite:ToggleWindow()", payload["Bindings.xml"])
+        bindings = ET.fromstring(payload["Bindings.xml"]).findall("Binding")
+        self.assertEqual([binding.get("header") for binding in bindings if binding.get("header")], ["GATHERLITE"])
+        self.assertEqual({binding.get("category") for binding in bindings}, {"BINDING_HEADER_GATHERLITE"})
+        self.assertTrue({"GATHERLITE_TOGGLE_HUD", "GATHERLITE_TOGGLE_GPS", "GATHERLITE_TOGGLE_MINIMAP",
+                         "GATHERLITE_TOGGLE_MINIMAP_PINS", "GATHERLITE_TOGGLE_WORLDMAP_PINS",
+                         "GATHERLITE_TOGGLE_ROUTE"} <= {binding.get("name") for binding in bindings})
 
     def test_standalone_navigation_and_license_ship(self):
         payload, _, _ = prepare_package(REPOSITORY, VERSION)

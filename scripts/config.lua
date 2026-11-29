@@ -96,6 +96,9 @@ _GatherLite.configsDefaults = {
                 fishing = true
             }
         },
+        circularHUD = {
+            tracking = { mining = true, herbalism = true, containers = true, fishing = true },
+        },
     },
     profile = {
         minimap = {
@@ -132,8 +135,6 @@ _GatherLite.configsDefaults = {
         },
         hud = {
             enabled = false,
-            circular = false,
-            circleSize = 260,
             range = 250,
             width = 700,
             fullWidth = false,
@@ -150,6 +151,21 @@ _GatherLite.configsDefaults = {
             mirrorMinimap = true,
             x = 0,
             y = 0
+        },
+        circularHUD = {
+            enabled = false,
+            circleSize = 260,
+            range = 250,
+            pinSize = 14,
+            opacity = .9,
+            showRoute = true,
+            hideInInstances = true,
+            hideInCombat = false,
+            hideOnWorldMap = true,
+            externalPins = false,
+            mirrorMinimap = true,
+            x = 0,
+            y = 0,
         },
         minimapIcon = { hide = false },
     },

@@ -116,7 +116,7 @@ local function node(map,x,kind,object)
     return {mapID=map,posX=x,posY=.5,type=kind or "mining",object=object or 1731}
 end
 local own,neighbor,far,edge=node(1,.5),node(2,.5),node(3,.5),node(2,.95)
-local ignored,reference,herb,chest,fish=node(1,.4,nil,999),node(1,.6),node(1,.5,"herbalism"),
+local ignored,reference,herb,chest,fish=node(1,.4,nil,999),node(1,.6),node(1,.5,"herbalism",1617),
     node(1,.5,"containers"),node(1,.5,"fishing")
 reference.predefined=true
 addon.zoneTree[4]={system=1}
@@ -140,6 +140,15 @@ assert(O.pins[herb] and O.pins[chest] and O.pins[fish],"all categories must use 
 assert(O.layer.clips and ownPin.texture.parent==O.origin and ownPin.texture.point[2]==ownPin.anchor and ownPin.texture.alpha==.8)
 assert(ownPin.x+O.origin.point[4]==500 and ownPin.y+O.origin.point[5]==-250,"pin screen projection")
 assert(next(native.worldmap)==nil,"stitched view must never register HBD/faded pins")
+addon.worldMapRouteSelection = {[own.object]=true}
+events["worldmap:route-selection"]()
+assert(not O.pins[herb].texture:IsShown(), "unselected pins must hide before the batched refill")
+tick()
+assert(not O.pins[herb] and O.pins[own]==ownPin, "selection must retain only matching pins")
+addon.worldMapRouteSelection = nil
+events["worldmap:route-selection"]()
+tick()
+assert(O.pins[herb], "clearing selection must restore normal markers")
 -- Different effective scales and nonzero window offsets use physical positions.
 canvas.scale,canvas.left,canvas.top=2,-100,300
 scroll.left,scroll.top=50,250

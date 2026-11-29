@@ -63,7 +63,7 @@ function addon.WindowInput.Create(window)
             end
             add(window.breadcrumb.overflowButton)
         elseif window.selectedTab==2 then
-            for _,key in ipairs({"general","worldmap","minimap","hud","tracking","debugging","profiles"}) do add(window.settingsButtons[key]) end
+            for _,key in ipairs(window.settingsOrder) do add(window.settingsButtons[key]) end
             local panel=window.settingsPanels[window.settingsCategory]
             for _,control in ipairs(panel and panel.controls or {}) do add(control) end
         end

@@ -263,11 +263,13 @@ LibStub=function(key)
 end
 load("scripts/locales/enUS.lua")
 local events={}
-GatherLite={modules={},plugins={},db={global={usePredefined=true,debug={types={}}},char={minimap={},worldmap={},hud={}},profile={
+GatherLite={modules={},plugins={},db={global={usePredefined=true,debug={types={}}},char={minimap={},worldmap={},hud={},circularHUD={}},profile={
     minimap={enabled=true,range=400,size=12,opacity=1,distance=70,loot=true},
     worldmap={enabled=true,size=12,opacity=1,loot=true,zoneTooltip=true},
     hud={enabled=false,range=250,width=300,height=20,pinSize=14,opacity=.9,x=0,y=-72,
         backgroundColor={r=.035,g=.03,b=.025},backgroundOpacity=.8,showBorder=true,hideInInstances=true},
+    circularHUD={enabled=false,circleSize=260,range=250,pinSize=14,opacity=.9,x=0,y=0,
+        hideInInstances=true,showRoute=true},
     minimapIcon={},
 }}}
 local activeProfile, profiles = "Default", {Default=GatherLite.db.profile}
@@ -975,9 +977,14 @@ local function setHudExternalPins(enabled)
     GatherLite.db.profile.hud.externalPins=enabled
     GatherLite:Trigger("settings:update")
 end
-assert(not hudOptions.tracking and hudOptions.mirrorMinimap.type=="toggle")
+local circleOptions=addon.SettingsOptions.args.circularHUD.args
+assert(hudOptions.width and not hudOptions.circleSize and circleOptions.circleSize and not circleOptions.width,
+    "HUD settings must expose layout-specific controls")
+assert(hudOptions.tracking and circleOptions.tracking and hudOptions.mirrorMinimap.type=="toggle")
 hudOptions.enabled.set(nil,false)
-hudOptions.circular.set(nil,false)
+circleOptions.enabled.set(nil,false)
+circleOptions.visibility.args.hideInCombat.set(nil,false)
+circleOptions.visibility.args.hideOnWorldMap.set(nil,false)
 hudOptions.fullWidth.set(nil,false)
 setHudExternalPins(false)
 hudOptions.mirrorMinimap.set(nil,false)
@@ -985,7 +992,8 @@ visibility.hideOnWorldMap.set(nil,false)
 visibility.hideInCombat.set(nil,false)
 load("scripts/modules/hud.lua")
 GatherLite.modules.HUD.setup()
-assert(not GatherLiteHUD,"disabled HUD should allocate no frames")
+GatherLite.modules.CircularHUD.setup()
+assert(not GatherLiteHUD and not GatherLiteCircularHUD,"disabled overlays should allocate no frames")
 W:SelectTab(2)
 W.settingsButtons.hud:GetScript("OnClick")()
 assert(W.settingsCategory=="hud" and W.settingsPanels.hud:IsShown())
@@ -1242,29 +1250,50 @@ visibility.hideOnWorldMap.set(nil,false)
 assert(#drawHud(nil)==0,"unavailable facing must clear markers")
 do
     local previous, maps, visible = R.active, R.byMap, GatherLite.db.char.routeVisible
-    hudOptions.circleSize.set(nil, 260)
-    hudOptions.circular.set(nil, true)
+    W.settingsButtons.circularHUD:GetScript("OnClick")()
+    assert(W.settingsCategory=="circularHUD" and W.settingsPanels.circularHUD:IsShown()
+        and not W.settingsPanels.hud:IsShown(), "circular HUD must have its own settings panel")
+    circleOptions.circleSize.set(nil, 260)
+    circleOptions.opacity.set(nil, .4)
+    GatherLite:ToggleHUD()
+    local circle = GatherLiteCircularHUD
+    assert(circle:IsShown() and hud:IsShown(), "both HUDs must be able to run at the same time")
+    assert(circle:GetAlpha()==.4 and hud:GetAlpha()~=.4, "HUD opacity must be independent")
+    local function drawCircle()
+        facing=0
+        circle:GetScript("OnUpdate")(circle,.5)
+    end
     local first = {x=hudPlayerX,y=hudPlayerY,instance=0}
     local bend = {x=hudPlayerX-25,y=hudPlayerY+25,instance=0}
     local finish = {x=hudPlayerX,y=hudPlayerY+50,instance=0}
     R.active = {mapID=playerMap,points={first,finish},geometry={first,bend,finish,first}}
     R.byMap, GatherLite.db.char.routeVisible = nil, true
-    drawHud(0)
-    assert(hud.point[1]=="CENTER" and hud:GetWidth()==260 and hud:GetHeight()==260,
+    drawCircle()
+    assert(circle.point[1]=="CENTER" and circle:GetWidth()==260 and circle:GetHeight()==260,
         "circular HUD must be centered and square")
     local lines = {}
     for _, region in ipairs(frames) do
-        if region.kind=="Line" and region.parent.parent.parent==hud and region:IsVisible() then
+        if region.kind=="Line" and region.parent.lines and region.parent.parent.parent==circle and region:IsVisible() then
             lines[#lines+1]=region
         end
     end
     assert(#lines==3 and lines[1].finish[1]>lines[1].start[1],
         "HUD must render intermediate terrain bends")
-    GatherLite.db.char.routeVisible=false
-    drawHud(0)
+    circleOptions.showRoute.set(nil, false)
+    drawCircle()
+    for _, line in ipairs(lines) do assert(not line:IsVisible(),"circular HUD must honor its own route setting") end
+    assert(GatherLite.db.char.routeVisible, "HUD route setting must leave the map route visible")
+    circleOptions.showRoute.set(nil, true)
+    GatherLite:ToggleFarmingRoute()
+    drawCircle()
     for _, line in ipairs(lines) do assert(not line:IsVisible(),"stationary HUD must honor Hide route") end
     R.active, R.byMap, GatherLite.db.char.routeVisible = previous, maps, visible
-    hudOptions.circular.set(nil,false)
+    GatherLite:ToggleHUD()
+    assert(not circle:IsShown() and hud:IsShown(), "circular toggle must leave compass GPS visible")
+    GatherLite:ToggleHUD()
+    GatherLite:ToggleGPS()
+    assert(circle:IsShown() and not hud:IsShown(), "compass toggle must leave circular HUD visible")
+    circleOptions.enabled.set(nil,false)
 end
 hudOptions.enabled.set(nil,false)
 assert(not hud:IsShown(),"disabling the HUD must stop drawing")
@@ -1820,6 +1849,8 @@ do
     sidebar.clear:GetScript("OnClick")()
     local row = assert(findRow(remote))
     row:GetScript("OnClick")(row)
+    assert(addon.worldMapRouteSelection[remote.id[1]] and not addon.worldMapRouteSelection[addon.nodeDB[1].id[1]],
+        "planning must narrow world-map markers to the selected resource")
     sidebar.generate:GetScript("OnClick")()
     while R.worker do R:Tick() end
     assert(R.active and R.active.mapID == 2 and R.onlyMapID == 2 and world:GetMapID() == 1 and focus[1] == .75,
@@ -1827,6 +1858,7 @@ do
 
     toggle()
     assert(not sidebar.panel:IsShown() and GatherLite.db.char.worldMapSidebarCollapsed)
+    assert(not addon.worldMapRouteSelection, "collapsing the planner must restore normal world-map filters")
     toggle()
     assert(sidebar.panel:IsShown())
     local focusClears = 0

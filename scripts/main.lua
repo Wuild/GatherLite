@@ -261,6 +261,23 @@ local function migrateMinimapIcons(db)
     end
 end
 
+local function splitHUDSettings(profile)
+    local gps = profile.hud
+    if not gps or (not gps.circular and gps.circleSize == nil and gps.circleX == nil and gps.circleY == nil) then return end
+    if not profile.circularHUD then
+        local circle = { circleSize = gps.circleSize, x = gps.circleX, y = gps.circleY }
+        if gps.circular then
+            for _, key in ipairs({ "enabled", "range", "pinSize", "opacity", "hideInInstances",
+                "hideInCombat", "hideOnWorldMap", "externalPins", "mirrorMinimap" }) do
+                circle[key] = gps[key]
+            end
+            gps.enabled = nil
+        end
+        profile.circularHUD = circle
+    end
+    gps.circular, gps.circleSize, gps.circleX, gps.circleY = nil, nil, nil, nil
+end
+
 function _GatherLite.MigrateProfileSettings(db)
     migrateMinimapIcons(db)
     migrateProfileTracking(db)
@@ -268,6 +285,7 @@ function _GatherLite.MigrateProfileSettings(db)
 
     local migrateNearbyHiding = not db.global.nearbyHidingMigrated
     for _, profile in pairs(db.profiles) do
+        splitHUDSettings(profile)
         local minimap = profile.minimap
         if minimap then
             if minimap.nearbyCircles or minimap.ringMarkers then
@@ -286,6 +304,23 @@ function GatherLite:RefreshProfile()
     self.minimap:Refresh("GatherLiteMinimapIcon", self.db.profile.minimapIcon)
     self:Trigger("settings:update")
     LibStub("AceConfigRegistry-3.0"):NotifyChange("GatherLite")
+end
+
+BINDING_NAME_GATHERLITE_TOGGLE_MINIMAP = "Toggle game minimap"
+BINDING_NAME_GATHERLITE_TOGGLE_MINIMAP_PINS = "Toggle minimap gathering markers"
+BINDING_NAME_GATHERLITE_TOGGLE_WORLDMAP_PINS = "Toggle world map gathering markers"
+
+function GatherLite:ToggleGameMinimap()
+    if InCombatLockdown() then return end
+    local map = MinimapCluster or Minimap
+    if map then map:SetShown(not map:IsShown()) end
+end
+
+function GatherLite:ToggleMapMarkers(target)
+    local settings = self.db and self.db.profile[target]
+    if not settings then return end
+    settings.enabled = not settings.enabled
+    self:Trigger("settings:update")
 end
 
 local function legacyForeverCharacterKey()
@@ -340,6 +375,8 @@ function GatherLite:OnInitialize()
 
     GatherLite:RegisterChatCommand("gather", "GatherSlash")
     GatherLite:RegisterChatCommand("gatherlite", "GatherSlash")
+    GatherLite:RegisterChatCommand("gatherhud", "ToggleHUD")
+    GatherLite:RegisterChatCommand("gathergps", "ToggleGPS")
 
     GatherLite:RegisterComm(_GatherLite.name .. "Ver", "VersionCheck")
     GatherLite:ScheduleRepeatingTimer("SendVersionCheck", 300)

@@ -25,6 +25,7 @@ local function makeFrame(parent)
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
+    function f:SetShown(shown) self.shown = shown end
     f.IsVisible = f.IsShown
     function f:GetParent() return self.parent end
     function f:SetVertexColor(...) self.color = {...} end
@@ -191,6 +192,7 @@ do
             Circles={minimap={nearbyCircles=true}},
             Rings={minimap={ringMarkers=true}},
             Visible={minimap={hideNearbyNodes=false}},
+            CircleHUD={hud={circular=true,enabled=true,range=325,circleSize=300,circleX=18,circleY=-42,width=500}},
             CustomDistance={minimap={hideNearbyNodes=false, distance=90}},
         },
         char={["Miner - Forever"]={minimap={size=17, tracking={mining=false}}, routeMapID=7}},
@@ -200,6 +202,14 @@ do
     addon.MigrateProfileSettings(db)
     db:RegisterDefaults(addon.configsDefaults)
     local migratedName=db:GetCurrentProfile()
+    assert(not db.profile.circularHUD.enabled, "circular HUD must default to disabled")
+    db:SetProfile("CircleHUD")
+    local circle = db.profile.circularHUD
+    assert(circle.enabled and circle.range==325 and circle.circleSize==300 and circle.x==18 and circle.y==-42,
+        "the existing circular HUD must keep its enabled state, range, size and position")
+    assert(not db.profile.hud.enabled and db.profile.hud.width==500 and db.profile.hud.circular==nil,
+        "migration must leave compass preferences independent")
+    db:SetProfile(migratedName)
     assert(db.profile.minimap.hideNearbyNodes, "existing profiles without an override must use the new default")
     db:SetProfile("Circles")
     assert(db.profile.minimap.nearbyCircles and not db.profile.minimap.hideNearbyNodes)
@@ -553,6 +563,15 @@ GatherLite.modules.worldMapSidebar = { Toggle = function() toggled = toggled + 1
 worldButton.scripts.OnClick(worldButton, "LeftButton")
 click("worldmap", 1)
 click("minimap", 1)
+click("worldmap", 2)
+addon.worldMapRouteSelection = {[objects[2]]=true}
+GatherLite:Trigger("worldmap:route-selection")
+assert(count("worldmap", objects[1]) == 0 and count("worldmap", objects[2]) == 1
+    and count("minimap", objects[1]) == 1, "native route selection must filter only world-map pins")
+addon.worldMapRouteSelection = nil
+GatherLite:Trigger("worldmap:route-selection")
+assert(count("worldmap", objects[1]) == 1, "clearing route selection must restore tracked markers")
+click("worldmap", 2)
 IsShiftKeyDown = function() return true end
 worldButton.scripts.OnClick(worldButton, "LeftButton")
 assert(count("worldmap", objects[1]) == 0 and count("minimap", objects[1]) == 1)
@@ -560,6 +579,20 @@ assert(GatherLite:GetNodeTracking("worldmap", kinds[1]), "hiding all pins must p
 worldButton.scripts.OnClick(worldButton, "LeftButton")
 assert(count("worldmap", objects[1]) == 1, "shift-click must restore the selected pins")
 IsShiftKeyDown = nil
+GatherLite:ToggleMapMarkers("minimap")
+assert(count("minimap", objects[1]) == 0 and count("worldmap", objects[1]) == 1,
+    "minimap marker shortcut must not change world-map visibility")
+GatherLite:ToggleMapMarkers("minimap")
+assert(count("minimap", objects[1]) == 1, "minimap marker shortcut must restore the tracked pins")
+local oldCombat = InCombatLockdown
+GatherLite:ToggleGameMinimap()
+assert(not Minimap:IsShown() and GatherLite.db.profile.minimap.enabled)
+InCombatLockdown = function() return true end
+GatherLite:ToggleGameMinimap()
+assert(not Minimap:IsShown(), "protected minimap visibility must not change in combat")
+InCombatLockdown = oldCombat
+GatherLite:ToggleGameMinimap()
+assert(Minimap:IsShown(), "minimap shortcut must restore the game minimap")
 click("worldmap", 1)
 click("minimap", 1)
 GatherLite.modules.worldMapSidebar = nil

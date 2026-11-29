@@ -139,6 +139,14 @@ function Routes:Notify()
     if sidebar then sidebar:RefreshProgress() end
 end
 
+BINDING_NAME_GATHERLITE_TOGGLE_ROUTE = "Toggle farming route"
+
+function GatherLite:ToggleFarmingRoute()
+    if not self.db then return end
+    self.db.char.routeVisible = self.db.char.routeVisible == false
+    Routes:Notify()
+end
+
 -- Save only scalar route geometry, never live resource objects, coroutines or
 -- decoded terrain. Bump the schema when planner/terrain semantics change.
 local CACHE_SCHEMA = 2

@@ -1,5 +1,23 @@
 <Bindings>
-    <Binding name="GATHERLITE_TOGGLE" header="GATHERLITE">
+    <Binding name="GATHERLITE_TOGGLE" header="GATHERLITE" category="BINDING_HEADER_GATHERLITE">
         GatherLite:ToggleWindow()
+    </Binding>
+    <Binding name="GATHERLITE_TOGGLE_HUD" category="BINDING_HEADER_GATHERLITE">
+        GatherLite:ToggleHUD()
+    </Binding>
+    <Binding name="GATHERLITE_TOGGLE_GPS" category="BINDING_HEADER_GATHERLITE">
+        GatherLite:ToggleGPS()
+    </Binding>
+    <Binding name="GATHERLITE_TOGGLE_MINIMAP" category="BINDING_HEADER_GATHERLITE">
+        GatherLite:ToggleGameMinimap()
+    </Binding>
+    <Binding name="GATHERLITE_TOGGLE_MINIMAP_PINS" category="BINDING_HEADER_GATHERLITE">
+        GatherLite:ToggleMapMarkers("minimap")
+    </Binding>
+    <Binding name="GATHERLITE_TOGGLE_WORLDMAP_PINS" category="BINDING_HEADER_GATHERLITE">
+        GatherLite:ToggleMapMarkers("worldmap")
+    </Binding>
+    <Binding name="GATHERLITE_TOGGLE_ROUTE" category="BINDING_HEADER_GATHERLITE">
+        GatherLite:ToggleFarmingRoute()
     </Binding>
 </Bindings>

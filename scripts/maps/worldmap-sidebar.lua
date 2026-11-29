@@ -35,6 +35,19 @@ function Sidebar:GetSelection()
     return {}
 end
 
+function Sidebar:RefreshPinSelection()
+    local object = self.expanded and self.zoneObject or nil
+    if self.pinSelectionObject == object then return end
+    self.pinSelectionObject = object
+    local ids
+    if object then
+        ids = {}
+        for _, id in ipairs(object.id) do ids[id] = true end
+    end
+    addon.worldMapRouteSelection = ids
+    GatherLite:Trigger("worldmap:route-selection")
+end
+
 function Sidebar:RefreshZones(jumpToRecommended)
     local fish = addon.Fishing.object
     local selection = fish or self.selection or Routes.object
@@ -47,6 +60,7 @@ function Sidebar:RefreshZones(jumpToRecommended)
         self.locations = self.zoneObject and Routes:Collect(self.zoneObject) or {}
         self.zoneView = nil
     end
+    self:RefreshPinSelection()
     -- A route built for one zone cannot establish a recommendation across zones.
     local completed = not Routes.onlyMapID and Routes.object == self.zoneObject and Routes.byMap or nil
     if changed or completed ~= self.rankedRoutes then

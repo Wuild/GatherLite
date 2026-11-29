@@ -27,26 +27,95 @@ local function mapTrackingOptions(target)
     return group
 end
 
-local function hudRange(key, min, max, step, order)
-    return {
-        name = function() return GatherLite:translate("settings.hud." .. key) end,
-        type = "range", min = min, max = max, step = step, order = order, width = "full",
-        set = function(_, value) GatherLite.db.profile.hud[key] = value end,
-        get = function() return GatherLite.db.profile.hud[key] end,
+local function hudSettings(profile, title, module, order, circular)
+    local function options() return GatherLite.db.profile[profile] end
+    local function label(key) return GatherLite:translate("settings.hud." .. key) end
+    local function range(key, min, max, step, position)
+        return {
+            name = function() return label(key) end,
+            type = "range", min = min, max = max, step = step, order = position, width = "full",
+            set = function(_, value) options()[key] = value end,
+            get = function() return options()[key] end,
+        }
+    end
+    local function toggle(key, position, description)
+        return {
+            name = function() return label(key) end,
+            desc = description and function() return label(key .. ".description") end,
+            type = "toggle", order = position, width = "full",
+            set = function(_, value)
+                options()[key] = value
+                GatherLite:Trigger("settings:update")
+            end,
+            get = function() return options()[key] end,
+        }
+    end
+    local args = {
+        enabled = toggle("enabled", 1, true),
+        mirrorMinimap = toggle("mirrorMinimap", 1.5, true),
+        move = {
+            name = function() return label("move") end,
+            type = "execute", order = 2, width = "full",
+            func = function() GatherLite.modules[module]:ToggleMove() end,
+        },
+        reset = {
+            name = function() return label("reset") end,
+            type = "execute", order = 3, width = "full",
+            func = function()
+                local defaults = _GatherLite.configsDefaults.profile[profile]
+                options().x, options().y = defaults.x, defaults.y
+                GatherLite:Trigger("settings:update")
+            end,
+        },
+        range = range("range", 50, 600, 25, 4),
+        pinSize = range("pinSize", 8, 32, 1, 5.875),
+        opacity = range("opacity", 0.2, 1, 0.1, 6),
+        tracking = mapTrackingOptions(profile),
+        visibility = {
+            name = function() return label("visibility") end,
+            type = "group", inline = true, order = 9,
+            args = {
+                hideInInstances = toggle("hideInInstances", 1),
+                hideInCombat = toggle("hideInCombat", 2),
+                hideOnWorldMap = toggle("hideOnWorldMap", 3),
+            },
+        },
     }
-end
+    args.tracking.name = function() return label("independent_tracking") end
 
-local function hudToggle(key, order, description)
-    return {
-        name = function() return GatherLite:translate("settings.hud." .. key) end,
-        desc = description and function() return GatherLite:translate("settings.hud." .. key .. ".description") end,
-        type = "toggle", order = order, width = "full",
-        set = function(_, value)
-            GatherLite.db.profile.hud[key] = value
-            GatherLite:Trigger("settings:update")
-        end,
-        get = function() return GatherLite.db.profile.hud[key] end,
-    }
+    if circular then
+        args.circleSize = range("circleSize", 160, 500, 10, 5)
+        args.showRoute = toggle("showRoute", 7)
+    else
+        args.width = range("width", 240, 700, 10, 5)
+        args.fullWidth = toggle("fullWidth", 5.5)
+        args.height = range("height", 16, 48, 1, 5.75)
+        args.backgroundOpacity = range("backgroundOpacity", 0, 1, 0.1, 7.5)
+        args.showBorder = toggle("showBorder", 7.75)
+        args.backgroundColor = {
+            name = function() return label("backgroundColor") end,
+            type = "execute", order = 7, width = "full",
+            func = function()
+                local picker = ColorPickerFrame
+                if not picker or not picker.SetupColorPickerAndShow then return end
+                local color = options().backgroundColor
+                local r, g, b = color.r, color.g, color.b
+                local function setColor(red, green, blue)
+                    color.r, color.g, color.b = red, green, blue
+                    GatherLite.modules[module]:UpdateAppearance()
+                end
+                picker:Hide()
+                picker:SetFrameStrata("FULLSCREEN_DIALOG")
+                picker:SetupColorPickerAndShow({
+                    r = r, g = g, b = b,
+                    swatchFunc = function() setColor(picker:GetColorRGB()) end,
+                    cancelFunc = function() setColor(r, g, b) end,
+                })
+            end,
+        }
+    end
+    return { name = function() return GatherLite:translate(title) end,
+        type = "group", order = order, args = args }
 end
 
 local tracking = {
@@ -732,70 +801,8 @@ _GatherLite.SettingsOptions = {
                 }
             }
         },
-        hud = {
-            name = function() return GatherLite:translate("settings.hud") end,
-            type = "group",
-            order = 4,
-            args = {
-                enabled = hudToggle("enabled", 1, true),
-                mirrorMinimap = hudToggle("mirrorMinimap", 1.5, true),
-                circular = hudToggle("circular", 1.75, true),
-                move = {
-                    name = function() return GatherLite:translate("settings.hud.move") end,
-                    type = "execute", order = 2, width = "full",
-                    func = function() GatherLite.modules.HUD:ToggleMove() end,
-                },
-                reset = {
-                    name = function() return GatherLite:translate("settings.hud.reset") end,
-                    type = "execute", order = 3, width = "full",
-                    func = function()
-                        local options, defaults = GatherLite.db.profile.hud, _GatherLite.configsDefaults.profile.hud
-                        options.x, options.y = defaults.x, defaults.y
-                        options.circleX, options.circleY = nil, nil
-                        GatherLite:Trigger("settings:update")
-                    end,
-                },
-                range = hudRange("range", 50, 600, 25, 4),
-                width = hudRange("width", 240, 700, 10, 5),
-                circleSize = hudRange("circleSize", 160, 500, 10, 5.25),
-                fullWidth = hudToggle("fullWidth", 5.5),
-                height = hudRange("height", 16, 48, 1, 5.75),
-                pinSize = hudRange("pinSize", 8, 32, 1, 5.875),
-                opacity = hudRange("opacity", 0.2, 1, 0.1, 6),
-                backgroundColor = {
-                    name = function() return GatherLite:translate("settings.hud.backgroundColor") end,
-                    type = "execute", order = 7, width = "full",
-                    func = function()
-                        local picker = ColorPickerFrame
-                        if not picker or not picker.SetupColorPickerAndShow then return end
-                        local color = GatherLite.db.profile.hud.backgroundColor
-                        local r, g, b = color.r, color.g, color.b
-                        local function setColor(red, green, blue)
-                            color.r, color.g, color.b = red, green, blue
-                            GatherLite.modules.HUD:UpdateAppearance()
-                        end
-                        picker:Hide()
-                        picker:SetFrameStrata("FULLSCREEN_DIALOG")
-                        picker:SetupColorPickerAndShow({
-                            r = r, g = g, b = b,
-                            swatchFunc = function() setColor(picker:GetColorRGB()) end,
-                            cancelFunc = function() setColor(r, g, b) end,
-                        })
-                    end,
-                },
-                backgroundOpacity = hudRange("backgroundOpacity", 0, 1, 0.1, 7.5),
-                showBorder = hudToggle("showBorder", 7.75),
-                visibility = {
-                    name = function() return GatherLite:translate("settings.hud.visibility") end,
-                    type = "group", inline = true, order = 9,
-                    args = {
-                        hideInInstances = hudToggle("hideInInstances", 1),
-                        hideInCombat = hudToggle("hideInCombat", 2),
-                        hideOnWorldMap = hudToggle("hideOnWorldMap", 3),
-                    },
-                },
-            }
-        },
+        hud = hudSettings("hud", "settings.hud", "HUD", 4, false),
+        circularHUD = hudSettings("circularHUD", "settings.circular_hud", "CircularHUD", 4.5, true),
         debugging = {
             name = function()
                 return GatherLite:translate("settings.debugging");

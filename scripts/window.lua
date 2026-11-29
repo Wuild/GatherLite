@@ -534,15 +534,17 @@ function Window:CreateSettings(page)
     rail:SetPoint("TOPLEFT"); rail:SetPoint("BOTTOMLEFT"); rail:SetWidth(184)
     UI.Background(rail,.19,.125,.065,1); UI.Border(rail)
     UI.Text(rail,T("window.settings.preferences"),"GameFontNormalSmall"):SetPoint("TOPLEFT",12,-16)
-    local groups={"general","worldmap","minimap","hud","tracking","debugging","profiles"}
-    local labels={"settings.general","window.settings.world_map","settings.minimap","settings.hud","window.settings.resources","settings.debugging","settings.profiles.title"}
+    local groups={"general","worldmap","minimap","hud","circularHUD","tracking","debugging","profiles"}
+    self.settingsOrder=groups
+    local labels={"settings.general","window.settings.world_map","settings.minimap","settings.hud","settings.circular_hud","window.settings.resources","settings.debugging","settings.profiles.title"}
     local icons={"Interface\\Icons\\inv_misc_spyglass_02","Interface\\Icons\\INV_Misc_Map_01",
-        "compass","compass","Interface\\Icons\\INV_Ore_Copper_01","Interface\\Icons\\Trade_Engineering","Interface\\Icons\\INV_Misc_Book_09"}
+        "compass","compass","Interface\\Icons\\INV_Misc_Spyglass_03","Interface\\Icons\\INV_Ore_Copper_01","Interface\\Icons\\Trade_Engineering","Interface\\Icons\\INV_Misc_Book_09"}
     local descriptions={
         "window.settings.general.description",
         "window.settings.world_map.description",
         "window.settings.minimap.description",
         "settings.hud.description",
+        "settings.circular_hud.description",
         "window.settings.resources.description",
         "window.settings.debugging.description",
         "settings.profiles.description",
@@ -578,7 +580,7 @@ function Window:CreateSettings(page)
     local note=UI.Text(rail,T("window.settings.autosave"),"GameFontDisableSmall")
     note:SetPoint("BOTTOMLEFT",12,16); note:SetWidth(160)
 end
--- Bundled highlights for release 8.4.15. Update these alongside user-facing changes.
+-- Bundled highlights for release 8.4.19. Update these alongside user-facing changes.
 function Window:CreateChangelog(page)
     UI.Parchment(page)
     local title=UI.InkText(page,T("window.tab.changelog"),"GameFontNormalHuge")
@@ -591,9 +593,17 @@ function Window:CreateChangelog(page)
     scroll:SetPoint("TOPLEFT",28,-90); scroll:SetPoint("BOTTOMRIGHT",-42,20)
     self.changelogScroll=scroll
     local sections={
-        {"GATHERING DATABASE",{
-            "Added 158 gathering locations to the Forever database, bringing the total to 37,652.",
-            "The new locations include 57 ore deposits, 72 herb nodes, and 29 containers.",
+        {"ROUTES AND WORLD MAP",{
+            "Ground routes now stay within the selected map bounds. Existing saved routes are recalculated.",
+            "The world-map route planner shows only selected resources, including in OpenMap. Clear the selection or close the planner to restore your normal markers.",
+        }},
+        {"ON-SCREEN OVERLAYS",{
+            "Compass GPS and Circular HUD have separate settings and can run together. The circular HUD shows nearby nodes and your route in a flat, transparent ring and is off by default.",
+            "Assign shortcuts for both HUDs, the game minimap, gathering markers on each map, and the active route.",
+        }},
+        {"MINIMAP",{
+            "Enable optional node labels in Minimap settings. Label colors reflect your gathering skill where difficulty is known.",
+            "Minimap pins load in batches and refresh after zoom changes. Unchanged route lines and marker layouts reuse their existing display.",
         }},
     }
     local y=0

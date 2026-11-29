@@ -76,6 +76,8 @@ local WorldmapFilter = function(node)
     if not GatherLite.db.profile.worldmap.enabled then
         return false
     end
+    local selected = _GatherLite.worldMapRouteSelection
+    if selected and not selected[node.object] then return false end
 
     -- check if this map target is tracking the type of node
     if not GatherLite:GetNodeTracking("worldmap", node.type) then
@@ -324,9 +326,7 @@ local function createButton()
 
     button:SetScript("OnClick", function(self, button)
         if button == "LeftButton" and IsShiftKeyDown and IsShiftKeyDown() then
-            local settings = GatherLite.db.profile.worldmap
-            settings.enabled = not settings.enabled
-            GatherLite:Trigger("settings:update")
+            GatherLite:ToggleMapMarkers("worldmap")
         elseif button == "LeftButton" then
             local sidebar = GatherLite.modules.worldMapSidebar
             if sidebar then sidebar:Toggle() end
@@ -577,6 +577,11 @@ source.setup = function()
             ResetWorldmap()
         end
     end);
+    GatherLite:On("worldmap:route-selection", function()
+        HideZoneList()
+        if stitchedWasOpen then _GatherLite.OpenMap:RefreshRouteSelection() end
+        if worldmapOpen then ResetWorldmap() end
+    end)
 end
 
 source.reset = ResetWorldmap
