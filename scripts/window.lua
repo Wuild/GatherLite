@@ -593,17 +593,9 @@ function Window:CreateChangelog(page)
     scroll:SetPoint("TOPLEFT",28,-90); scroll:SetPoint("BOTTOMRIGHT",-42,20)
     self.changelogScroll=scroll
     local sections={
-        {"ROUTES AND WORLD MAP",{
-            "Ground routes now stay within the selected map bounds. Existing saved routes are recalculated.",
-            "The world-map route planner shows only selected resources, including in OpenMap. Clear the selection or close the planner to restore your normal markers.",
-        }},
-        {"ON-SCREEN OVERLAYS",{
-            "Compass GPS and Circular HUD have separate settings and can run together. The circular HUD shows nearby nodes and your route in a flat, transparent ring and is off by default.",
-            "Assign shortcuts for both HUDs, the game minimap, gathering markers on each map, and the active route.",
-        }},
-        {"MINIMAP",{
-            "Enable optional node labels in Minimap settings. Label colors reflect your gathering skill where difficulty is known.",
-            "Minimap pins load in batches and refresh after zoom changes. Unchanged route lines and marker layouts reuse their existing display.",
+        {"GATHERING DATABASE",{
+            "Added 1,220 gathering locations to the Forever database, bringing the total to 38,872.",
+            "The new locations include 568 ore deposits, 517 herb nodes, and 135 containers.",
         }},
     }
     local y=0
