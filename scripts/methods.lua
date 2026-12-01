@@ -956,6 +956,8 @@ function GatherLite:NodeTooltip(tooltipType, node)
 end
 
 function GatherLite:showTooltip(frame)
+    if frame.type == "minimap" and self.db.profile.minimap.tooltips == false then return end
+
     local nearby = GatherLite:GetCloseNodes(frame.type, frame.node.posX, frame.node.posY, frame.node.mapID)
     local groups, byObject, seen, total = {}, {}, {}, 0
     local function addNode(node)

@@ -580,7 +580,7 @@ function Window:CreateSettings(page)
     local note=UI.Text(rail,T("window.settings.autosave"),"GameFontDisableSmall")
     note:SetPoint("BOTTOMLEFT",12,16); note:SetWidth(160)
 end
--- Bundled highlights for release 8.4.19. Update these alongside user-facing changes.
+-- Bundled highlights for release 8.4.21. Update these alongside user-facing changes.
 function Window:CreateChangelog(page)
     UI.Parchment(page)
     local title=UI.InkText(page,T("window.tab.changelog"),"GameFontNormalHuge")
@@ -593,9 +593,8 @@ function Window:CreateChangelog(page)
     scroll:SetPoint("TOPLEFT",28,-90); scroll:SetPoint("BOTTOMRIGHT",-42,20)
     self.changelogScroll=scroll
     local sections={
-        {"GATHERING DATABASE",{
-            "Added 1,220 gathering locations to the Forever database, bringing the total to 38,872.",
-            "The new locations include 568 ore deposits, 517 herb nodes, and 135 containers.",
+        {"MINIMAP",{
+            "Fixed the minimap tooltip setting so it hides tooltips for gathering markers and the GatherLite minimap button.",
         }},
     }
     local y=0

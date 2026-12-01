@@ -87,4 +87,14 @@ GatherLite:showTooltip(hovered)
 assert(lines[1][1]=="2 nearby nodes" and lines[6][1]:find("Battered Chest",1,true),
     "suppressed minimap markers must remain discoverable in the representative tooltip")
 assert(lines[#lines][1]==locale["tooltip.known_location"],"minimap tooltip must explain live tracking dots")
+
+GatherLite.db.profile.minimap.tooltips = false
+lines = {}
+GatherLite:showTooltip(hovered)
+assert(#lines == 0, "disabled minimap tooltips must ignore pin hover")
+hovered.type = "worldmap"
+hovered.clusterNodes = nil
+GatherLite:showTooltip(hovered)
+assert(#lines > 0, "disabling minimap tooltips must preserve world-map tooltips")
+
 print("Tooltip checks passed: grouping, aliases, counts, map isolation, loot, latest visit and single nodes")

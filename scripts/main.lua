@@ -119,6 +119,19 @@ local minimapIcon = LibStub("LibDataBroker-1.1"):NewDataObject("GatherLiteMinima
     end,
 });
 
+local showLauncherTooltip = minimapIcon.OnTooltipShow
+
+local function RefreshLauncherTooltip()
+    if GatherLite.db.profile.minimap.tooltips == false then
+        minimapIcon.OnTooltipShow = nil
+        local tooltip = GatherLite.minimap.tooltip
+        local button = GatherLite.minimap:GetMinimapButton("GatherLiteMinimapIcon")
+        if tooltip and button and tooltip:IsOwned(button) then tooltip:Hide() end
+    else
+        minimapIcon.OnTooltipShow = showLauncherTooltip
+    end
+end
+
 function GatherLite:GatherSlash(input)
     input = string.trim(input, " ");
     if input == "" or not input then
@@ -359,6 +372,8 @@ function GatherLite:OnInitialize()
     GatherLite:print("Support GatherLite on " .. _GatherLite.supportLabel .. ": " .. GatherLite:Colorize(_GatherLite.supportUrl, "cyan"));
 
     self.minimap:Register("GatherLiteMinimapIcon", minimapIcon, self.db.profile.minimapIcon)
+    RefreshLauncherTooltip()
+    self:On("settings:update", RefreshLauncherTooltip)
     self.db.RegisterCallback(self, "OnProfileChanged", "RefreshProfile")
     self.db.RegisterCallback(self, "OnProfileCopied", "RefreshProfile")
     self.db.RegisterCallback(self, "OnProfileReset", "RefreshProfile")
