@@ -551,15 +551,27 @@ _GatherLite.SettingsOptions = {
                 ringShowIcon = {
                     name = function() return GatherLite:translate("settings.minimap.ring_icon") end,
                     desc = function() return GatherLite:translate("settings.minimap.ring_icon.description") end,
-                    disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
+                    disabled = function()
+                        local minimap = GatherLite.db.profile.minimap
+                        return minimapRingsDisabled() and minimap.nearbyCircles ~= true
+                    end,
                     type = "toggle",
                     order = 4.7,
                     width = "full",
                     set = function(_, value)
-                        GatherLite.db.profile.minimap.ringShowIcon = value
+                        local minimap = GatherLite.db.profile.minimap
+                        if minimap.ringMarkers then
+                            minimap.ringShowIcon = value
+                        else
+                            minimap.nearbyShowIcon = value
+                        end
                         GatherLite:Trigger("settings:update")
                     end,
-                    get = function() return GatherLite.db.profile.minimap.ringShowIcon ~= false end,
+                    get = function()
+                        local minimap = GatherLite.db.profile.minimap
+                        if minimap.ringMarkers then return minimap.ringShowIcon ~= false end
+                        return minimap.nearbyShowIcon == true
+                    end,
                 },
                 ringCustomColor = {
                     name = function() return GatherLite:translate("settings.minimap.ring_custom_color") end,
@@ -843,6 +855,128 @@ _GatherLite.SettingsOptions = {
         },
     }
 }
+
+-- The main window groups controls by task while sharing the same settings callbacks.
+local panelSections = {
+    general = {
+        { "window.settings.display", "minimap" },
+        { "settings.node", "predefined" },
+    },
+    worldmap = {
+        { "window.settings.markers", "general.nodeWorldmap", "neighbors", "sliders.iconSize", "sliders.iconOpacity", "sliders.openMapPinZoom" },
+        { "window.settings.tooltips", "zoneTooltip", "loot" },
+        { "tracking", "tracking" },
+    },
+    minimap = {
+        { "window.settings.nearby_markers", "markerStyle", "sliders.iconRange", "ringShowIcon" },
+        { "window.settings.markers", "general.nodeMinimap", "showLabels", "edge", "sliders.iconSize", "sliders.iconOpacity", "sliders.nodeRange" },
+        { "window.settings.ring_appearance", "sliders.ringSize", "sliders.ringOpacity",
+            "ringDifficultyColors", "ringCustomColor", "ringColor", visible = function() return not minimapRingsDisabled() end },
+        { "window.settings.tooltips", "tooltips", "loot" },
+        { "tracking", "tracking" },
+    },
+    hud = {
+        { "window.settings.display", "enabled", "move", "reset", "range" },
+        { "window.settings.appearance", "width", "fullWidth", "height", "pinSize", "opacity",
+            "backgroundOpacity", "backgroundColor", "showBorder" },
+        { "settings.hud.independent_tracking", "mirrorMinimap", "tracking" },
+        { "settings.hud.visibility", "visibility" },
+    },
+    circularHUD = {
+        { "window.settings.display", "enabled", "move", "reset", "range", "showRoute" },
+        { "window.settings.appearance", "circleSize", "pinSize", "opacity" },
+        { "settings.hud.independent_tracking", "mirrorMinimap", "tracking" },
+        { "settings.hud.visibility", "visibility" },
+    },
+    debugging = {
+        { "settings.debugging", "enabled", "debugging" },
+        { "window.settings.guides", "resetOnboarding" },
+    },
+}
+
+local markerStyles = {
+    { key = "normal", label = "settings.minimap.marker_normal" },
+    { key = "hideNearbyNodes", label = "settings.minimap.marker_hidden" },
+    { key = "nearbyCircles", label = "settings.minimap.marker_circles" },
+    { key = "nearbyRings", label = "settings.minimap.marker_rings" },
+    { key = "ringMarkers", label = "settings.minimap.marker_all_rings" },
+}
+
+function _GatherLite.GetSettingsPanel(category)
+    local group = _GatherLite.SettingsOptions.args[category]
+    if category == "tracking" then
+        local sections = {}
+        for _, key in ipairs({ "skillFilterHeader", "header", "header2", "header3" }) do
+            local header = group.args[key]
+            sections[#sections+1] = { args = {}, name = header.name(), order = header.order }
+        end
+        for key, option in pairs(group.args) do
+            if option.type ~= "header" then
+                for i = #sections, 1, -1 do
+                    local section = sections[i]
+                    if option.order >= section.order then
+                        section.args[key] = option
+                        break
+                    end
+                end
+            end
+        end
+        return { sections = sections, fullWidth = true }
+    end
+    local sections = panelSections[category]
+    if not sections then return group end
+    local preview = (category == "minimap" or category == "worldmap") and category or nil
+    local panel = { sections = {}, preview = preview, fullWidth = preview ~= nil }
+    for i, section in ipairs(sections) do
+        local items = {}
+        local sectionLabel = section[1]
+        panel.sections[i] = { args = items, name = GatherLite:translate(sectionLabel), visible = section.visible }
+        for order = 2, #section do
+            local key = section[order]
+            local parent, child = key:match("^(%w+)%.(%w+)$")
+            local source
+            if parent == "general" then
+                source = _GatherLite.SettingsOptions.args.general.args[child]
+            elseif parent then
+                source = group.args[parent].args[child]
+            else
+                source = group.args[key]
+            end
+            if key == "markerStyle" then
+                source = {
+                    type = "choice", choices = markerStyles,
+                    name = function() return GatherLite:translate("settings.minimap.marker_style") end,
+                    get = function()
+                        local minimap = GatherLite.db.profile.minimap
+                        for _, style in ipairs(markerStyles) do
+                            if minimap[style.key] == true then return style.key end
+                        end
+                        return "normal"
+                    end,
+                    set = function(key)
+                        if key == "normal" then
+                            local minimap = GatherLite.db.profile.minimap
+                            for _, style in ipairs(markerStyles) do
+                                if style.key ~= "normal" then minimap[style.key] = false end
+                            end
+                            GatherLite:Trigger("settings:update")
+                        else
+                            group.args[key].set(nil, true)
+                        end
+                    end,
+                }
+            end
+            local option = {}
+            for field, value in pairs(source) do option[field] = value end
+            if option.type == "group" then option.name = "" end
+            -- Minimap sliders apply their own layout or dispatch their own filter update.
+            if category == "minimap" and option.type == "range" then option.handlesUpdate = true end
+            option.order = order
+            items[child or key] = option
+        end
+    end
+    return panel
+end
 
 local function profileValues()
     local values = {}

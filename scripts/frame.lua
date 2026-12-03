@@ -188,6 +188,7 @@ function _frame:unload()
     self:SetMouseMotionEnabled(false)
     self.mouseEnabled = nil
     self.ringLayout = nil
+    self.floatOnEdge = nil
     self.clustered = nil
     self.onEdge = nil
 

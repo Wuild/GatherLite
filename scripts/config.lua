@@ -123,6 +123,7 @@ _GatherLite.configsDefaults = {
             ringColor = { r = 1, g = 1, b = 1 },
             ringDifficultyColors = false,
             ringShowIcon = true,
+            nearbyShowIcon = false,
             hideNearbyNodes = true,
             showLabels = false,
             loot = true,

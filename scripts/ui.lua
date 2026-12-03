@@ -282,10 +282,10 @@ local help = {
     edge = "settings.help.edge",
     enabled = "settings.help.enabled",
 }
-local function settingsScroll(parent, name)
-    local scroll = UI.Scroll(parent, name, 904)
-    scroll:SetPoint("TOPLEFT", 204, -76)
-    scroll:SetPoint("BOTTOMRIGHT", -28, 12)
+local function settingsScroll(parent, name, withPreview)
+    local scroll = UI.Scroll(parent, name, withPreview and 538 or 904)
+    scroll:SetPoint("TOPLEFT", 204, -52)
+    scroll:SetPoint("BOTTOMRIGHT", withPreview and -394 or -28, 12)
     scroll.controls = {}
     return scroll
 end
@@ -294,6 +294,7 @@ local function settingsControl(scroll, frame, x, y)
     frame.settingsX, frame.settingsY = x, y
     scroll.controls[#scroll.controls + 1] = frame
     frame.OnSmartNavSelect = function()
+        local y = frame.settingsY
         local bottom = y + frame:GetHeight() + 8
         local offset = scroll:GetVerticalScroll()
         if y < offset then offset = y
@@ -304,6 +305,19 @@ local function settingsControl(scroll, frame, x, y)
             window.controllerNavigation:SetScrollFrameForFrame(window.frame, scroll)
         end
     end
+end
+
+local function settingTooltip(control, option, description)
+    if not description or description == "" then return end
+    control:HookScript("OnEnter", function()
+        GameTooltip:SetOwner(control, "ANCHOR_RIGHT")
+        GameTooltip:SetText(value(option.name))
+        GameTooltip:AddLine(description, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    control:HookScript("OnLeave", function()
+        if GameTooltip:IsOwned(control) then GameTooltip:Hide() end
+    end)
 end
 
 local function executeSetting(option)
@@ -329,9 +343,18 @@ end
 UI.FormatSliderValue = formatSliderValue
 
 function UI.SettingsGroup(parent, group, name)
-    local scroll = settingsScroll(parent, name)
+    local preview = group.preview and addon.SettingsMapPreview.Create(parent, group.preview)
+    local scroll = settingsScroll(parent, name, preview ~= nil)
+    if preview then
+        preview:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -28, -52)
+        scroll:HookScript("OnHide", function() preview:Hide() end)
+        scroll:HookScript("OnShow", function() preview:Show() end)
+    end
     local content, cursor, column, refresh = scroll.content, 0, 0, {}
-    local function control(frame, x, y) settingsControl(scroll, frame, x, y) end
+    local width, originX, originY = 904, 0, 0
+    local function control(frame, x, y)
+        settingsControl(scroll, frame, originX + x, originY + y)
+    end
     local function flush()
         if column > 0 then cursor = cursor + 30; column = 0 end
     end
@@ -353,14 +376,14 @@ function UI.SettingsGroup(parent, group, name)
             if option.type=="group" then
                 flush()
                 if value(option.name)~="" then
-                    UI.Section(content,value(option.name),904):SetPoint("TOPLEFT",0,-cursor)
+                    UI.Section(content,value(option.name),width):SetPoint("TOPLEFT",0,-cursor)
                     cursor=cursor+34
                 end
                 render(option.args)
             elseif option.type=="header" then
                 flush()
                 if cursor>0 then cursor=cursor+12 end
-                UI.Section(content,value(option.name),904):SetPoint("TOPLEFT",0,-cursor)
+                UI.Section(content,value(option.name),width):SetPoint("TOPLEFT",0,-cursor)
                 cursor=cursor+34
             elseif option.type=="toggle" then
                 local index=tonumber(key:match("^node_(%d+)$"))
@@ -368,45 +391,25 @@ function UI.SettingsGroup(parent, group, name)
                 if not object then flush() end
                 local description=value(option.desc)
                 if not description and help[key] then description=GatherLite:translate(help[key]) end
-                local width=object and 296 or 904
-                local x=object and column*304 or 0
+                local rowWidth=object and math.floor(width/3)-8 or width
+                local x=object and column*(rowWidth+8) or 0
                 local row=CreateFrame("Frame",nil,content)
                 row:SetPoint("TOPLEFT",x,-cursor)
                 local check=CreateFrame("CheckButton",nil,row,"CheckboxWithLabelTemplate")
                 check:SetSize(24,24); check:SetPoint("TOPLEFT",6,-3); check.Text:SetText("")
                 local label=UI.InkText(row,value(option.name),"GameFontHighlight")
                 label:SetPoint("TOPLEFT",object and 57 or 36,-9)
-                label:SetWidth(width-(object and 64 or 44))
+                label:SetWidth(rowWidth-(object and 64 or 44))
                 if object and label.SetWordWrap then label:SetWordWrap(false) end
                 label:SetTextColor(.20,.12,.055)
                 if object then
                     local icon=row:CreateTexture(nil,"ARTWORK")
                     icon:SetSize(18,18); icon:SetPoint("LEFT",35,0); icon:SetTexture(object.icon)
                 end
-                local height=30
-                if description and not object then
-                    local hint=UI.InkText(row,description,"GameFontHighlightSmall")
-                    hint:SetPoint("TOPLEFT",36,-28); hint:SetWidth(width-48)
-                    if hint.SetWordWrap then hint:SetWordWrap(true) end
-                    hint:SetTextColor(.36,.25,.13)
-                    local hintHeight=(hint.GetStringHeight and hint:GetStringHeight()) or 14
-                    height=math.max(46,32+hintHeight)
-                end
-                row:SetSize(width,height)
-                check:SetHitRectInsets(0,-(width-30),0,-(height-27))
-                if object then
-                    local tipText = description or UI.Requirement(object)
-                    if tipText and tipText ~= "" then
-                        check:SetScript("OnEnter",function()
-                            GameTooltip:SetOwner(check,"ANCHOR_RIGHT")
-                            GameTooltip:SetText(value(option.name))
-                            GameTooltip:AddLine(tipText,1,1,1,true); GameTooltip:Show()
-                        end)
-                        check:SetScript("OnLeave",function()
-                            if GameTooltip:IsOwned(check) then GameTooltip:Hide() end
-                        end)
-                    end
-                end
+                local height=object and 30 or math.max(30, 16+label:GetStringHeight())
+                row:SetSize(rowWidth,height)
+                check:SetHitRectInsets(0,-(rowWidth-30),0,-(height-27))
+                settingTooltip(check, option, description or (object and UI.Requirement(object)))
                 control(check,x,cursor)
                 check:SetScript("OnClick",function(self)
                     if value(option.disabled) then
@@ -428,6 +431,55 @@ function UI.SettingsGroup(parent, group, name)
                     column=column+1
                     if column==3 then column=0; cursor=cursor+30 end
                 else cursor=cursor+height+4 end
+            elseif option.type=="choice" then
+                flush()
+                local label=UI.InkText(content,value(option.name),"GameFontHighlight")
+                label:SetPoint("TOPLEFT",8,-cursor-7)
+                label:SetWidth(112)
+                local dropdown=CreateFrame("DropdownButton",nil,content,"WowStyle1DropdownTemplate")
+                dropdown:SetSize(width-132,30)
+                dropdown:SetPoint("TOPLEFT",124,-cursor)
+                control(dropdown,124,cursor)
+
+                local entries, labels = {}, {}
+                for i, choice in ipairs(option.choices) do
+                    local text = GatherLite:translate(choice.label)
+                    entries[i] = { id=choice.key, text=text }
+                    labels[choice.key] = text
+                end
+                local function isSelected(key) return option.get()==key end
+                local function chooseNative(key)
+                    option.set(key)
+                    scroll:Refresh(dropdown)
+                    if addon.Window.RefreshController then addon.Window:RefreshController() end
+                end
+                dropdown:SetSelectionTranslator(function(selection) return labels[selection.data] end)
+                dropdown:SetupMenu(function(_, root)
+                    for _, entry in ipairs(entries) do
+                        root:CreateRadio(entry.text,isSelected,chooseNative,entry.id)
+                    end
+                end)
+
+                -- Keep controller navigation on the addon's private menu, as with Profiles.
+                local function chooseWithController(_, key)
+                    option.set(key)
+                    addon.Window:RefreshSettings()
+                end
+                dropdown.OnSmartNavClick=function()
+                    for _, entry in ipairs(entries) do
+                        entry.selected=isSelected(entry.id)
+                        entry.func=chooseWithController
+                    end
+                    addon.Window:OpenChoiceMenu(dropdown,dropdown,entries,dropdown:GetWidth())
+                end
+                function scroll:UpdateDropdownInput()
+                    dropdown:EnableMouse(not (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() == true))
+                end
+                refresh[#refresh+1]=function(nativeSelection)
+                    scroll:UpdateDropdownInput()
+                    if nativeSelection~=dropdown then dropdown:GenerateMenu() end
+                end
+                cursor=cursor+40
             elseif option.type=="execute" then
                 flush()
                 local button=UI.Button(content,value(option.name),240,function() executeSetting(option) end)
@@ -452,24 +504,23 @@ function UI.SettingsGroup(parent, group, name)
                 end
                 button:SetPoint("TOPLEFT",8,-cursor)
                 control(button,0,cursor)
-                local description=value(option.desc)
-                if description then
-                    local hint=UI.InkText(content,description,"GameFontHighlightSmall")
-                    hint:SetPoint("TOPLEFT",8,-cursor-30); hint:SetWidth(880)
-                    if hint.SetWordWrap then hint:SetWordWrap(true) end
-                    local hintHeight=(hint.GetStringHeight and hint:GetStringHeight()) or 26
-                    cursor=cursor+math.max(64,38+hintHeight)
-                else
-                    cursor=cursor+38
-                end
+                settingTooltip(button, option, value(option.desc))
+                cursor=cursor+34
             elseif option.type=="range" then
                 flush()
                 local label=UI.InkText(content,value(option.name),"GameFontHighlight")
                 label:SetPoint("TOPLEFT",8,-cursor-9)
+                label:SetWidth(width-16)
                 label:SetTextColor(.20,.12,.055)
+                local offset=math.max(22, label:GetStringHeight()+12)
                 local slider=CreateFrame("Frame",nil,content,"MinimalSliderWithSteppersTemplate")
-                slider:SetPoint("TOPLEFT",16,-cursor-32); slider:SetWidth(535)
-                control(slider,0,cursor+32)
+                -- Leave room for the template's steppers and our own in-card value.
+                slider:SetPoint("TOPLEFT",20,-cursor-offset); slider:SetWidth(width-96)
+                control(slider,20,cursor+offset)
+                local amount=UI.InkText(content,"","GameFontHighlightSmall")
+                amount:SetPoint("TOPRIGHT",content,"TOPRIGHT",-8,-cursor-offset-2)
+                amount:SetWidth(50)
+                amount:SetJustifyH("RIGHT")
                 slider.smartNavigationCanFocus=true
                 for _,child in ipairs({slider.Slider,slider.Back,slider.Forward}) do child.smartNavigationIgnored=true end
                 slider.OnSmartNavClick=function()
@@ -487,46 +538,83 @@ function UI.SettingsGroup(parent, group, name)
                     if math.abs(nextValue-current)>option.step*.001 then slider:SetValue(nextValue) end
                 end
                 local updating=false
-                slider:Init(option.get(),option.min,option.max,math.floor((option.max-option.min)/option.step+.5),{
-                    [MinimalSliderWithSteppersMixin.Label.Right]=function(v) return formatSliderValue(v, option.step) end,
-                })
+                slider:Init(option.get(),option.min,option.max,math.floor((option.max-option.min)/option.step+.5),{})
                 slider:RegisterCallback("OnValueChanged",function(_,v)
                     if updating then return end
-                    option.set(nil,v); GatherLite:Trigger("settings:update")
+                    option.set(nil,v)
+                    if not option.handlesUpdate then GatherLite:Trigger("settings:update") end
                     label:SetText(value(option.name))
+                    amount:SetText(formatSliderValue(option.get(),option.step))
+                    if preview then preview:Refresh() end
                 end,slider)
-                local description=value(option.desc)
-                local hint
-                if description then
-                    hint=UI.InkText(content,description,"GameFontHighlightSmall")
-                    hint:SetPoint("TOPLEFT",16,-cursor-60); hint:SetWidth(856)
-                    if hint.SetWordWrap then hint:SetWordWrap(true) end
-                    hint:SetTextColor(.36,.25,.13)
-                end
+                settingTooltip(slider.Slider, option, value(option.desc))
                 refresh[#refresh+1]=function()
-                    updating=true; slider:SetValue(option.get()); label:SetText(value(option.name)); updating=false
+                    local current = option.get()
+                    updating=true; slider:SetValue(current); updating=false
+                    label:SetText(value(option.name))
+                    amount:SetText(formatSliderValue(current,option.step))
                     if option.disabled then
                         local disabled = value(option.disabled) and true or false
                         if slider.SetEnabled then slider:SetEnabled(not disabled) end
                         local alpha = disabled and .48 or 1
                         if slider.SetAlpha then slider:SetAlpha(alpha) end
                         if label.SetAlpha then label:SetAlpha(alpha) end
-                        if hint and hint.SetAlpha then hint:SetAlpha(alpha) end
+                        amount:SetAlpha(alpha)
                     end
                 end
-                if hint then
-                    local hintHeight=(hint.GetStringHeight and hint:GetStringHeight()) or 16
-                    cursor=cursor+math.max(82,66+hintHeight)
-                else
-                    cursor=cursor+65
-                end
+                cursor=cursor+offset+28
             end
         end
         flush()
     end
-    render(group.args)
-    content:SetHeight(math.max(cursor,1))
-    scroll.Refresh=function() for _,fn in ipairs(refresh) do fn() end end
+    local cards = {}
+    if group.sections then
+        local cardWidth = preview and 532 or (group.fullWidth and 898 or 440)
+        for i, section in ipairs(group.sections) do
+            local index = group.fullWidth and 1 or (i-1)%2+1
+            local card = CreateFrame("Frame",nil,scroll.content)
+            card:SetWidth(cardWidth)
+            UI.Background(card,.94,.87,.70,.65)
+            UI.Border(card)
+            UI.Section(card,section.name,cardWidth-20):SetPoint("TOPLEFT",10,-5)
+
+            content=CreateFrame("Frame",nil,card)
+            content:SetPoint("TOPLEFT",10,-40)
+            width, originX, originY, cursor = cardWidth-20, (index-1)*458+10, 40, 0
+            local first = #scroll.controls+1
+            render(section.args)
+            content:SetSize(width,math.max(1,cursor))
+            card:SetHeight(cursor+48)
+            cards[i] = { frame=card, visible=section.visible, first=first, last=#scroll.controls, index=index, y=0 }
+        end
+    else
+        render(group.args)
+        scroll.content:SetHeight(math.max(cursor,1))
+    end
+    scroll.Refresh=function(_, nativeSelection)
+        for _,fn in ipairs(refresh) do fn(nativeSelection) end
+        if preview and preview:IsVisible() then preview:Refresh() end
+        if not group.sections then return end
+
+        local columnY = { 0, 0 }
+        for _, card in ipairs(cards) do
+            local shown = not card.visible or card.visible()
+            card.frame:SetShown(shown)
+            if shown then
+                local index = card.index
+                local y = columnY[index]
+                card.frame:ClearAllPoints()
+                card.frame:SetPoint("TOPLEFT",(index-1)*458,-y)
+                for j=card.first,card.last do
+                    local control = scroll.controls[j]
+                    control.settingsY = control.settingsY+y-card.y
+                end
+                card.y = y
+                columnY[index] = y+card.frame:GetHeight()+16
+            end
+        end
+        scroll.content:SetHeight(math.max(1,unpack(columnY)))
+    end
     scroll:HookScript("OnShow",scroll.Refresh); scroll:Hide()
     return scroll
 end
@@ -538,7 +626,7 @@ function UI.ProfileSettings(parent, group, name)
         local panel = CreateFrame("Frame", nil, scroll.content)
         panel:SetPoint("TOPLEFT", x, -y)
         panel:SetSize(width, height)
-        UI.Background(panel, .92, .83, .63, .5)
+        UI.Background(panel, .94, .87, .70, .65)
         UI.Border(panel)
         return panel
     end

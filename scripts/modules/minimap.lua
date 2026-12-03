@@ -103,6 +103,45 @@ local function EffectiveLoadRange()
     return math.min(settings.range, MinimapViewRadius() + 80)
 end
 
+-- Only changes that affect which nodes can load should restart discovery.
+local discoverySettings, ignoredNodes = {}, {}
+local function DiscoverySettingsChanged()
+    local db = GatherLite.db
+    local settings, skill = db.profile.minimap, db.char.skillFilter
+    local current = {
+        settings.enabled == true, settings.range, settings.edge == true,
+        settings.hideNearbyNodes == true and settings.distance or false,
+        db.global.usePredefined == true, skill and skill.hideAboveSkill == true or false,
+        skill and skill.hideGreyNodes == true or false,
+        GatherLite:GetNodeTracking("minimap", "mining"),
+        GatherLite:GetNodeTracking("minimap", "herbalism"),
+        GatherLite:GetNodeTracking("minimap", "containers"),
+        GatherLite:GetNodeTracking("minimap", "fishing"),
+        #_GatherLite.nodes.mining, #_GatherLite.nodes.herbalism,
+        #_GatherLite.nodes.containers, #_GatherLite.nodes.fishing,
+    }
+    local changed = false
+    for i, setting in ipairs(current) do
+        if discoverySettings[i] ~= setting then changed = true end
+    end
+    discoverySettings = current
+
+    local ignored = db.char.ignore or {}
+    for id in pairs(ignoredNodes) do
+        if not ignored[id] then
+            ignoredNodes[id] = nil
+            changed = true
+        end
+    end
+    for id, value in pairs(ignored) do
+        if value and not ignoredNodes[id] then
+            ignoredNodes[id] = true
+            changed = true
+        end
+    end
+    return changed
+end
+
 local function ClosestNodes(type, worldX, worldY, instanceID, mapID, zoneX, zoneY, maxDist, filter)
     local nodes = GatherLite:GetNearbyZoneNodes(type, mapID, instanceID, zoneX, zoneY, maxDist)
     local out = {}
@@ -293,16 +332,27 @@ local function ApplyMinimapLayout(frame, onEdge)
     if onEdge == nil then onEdge = frame.onEdge end
     frame.onEdge = onEdge
     local alwaysRing = settings.ringMarkers == true
-    frame.ringLayout = not onEdge and (alwaysRing or (settings.nearbyRings == true and frame.nearby))
-    frame.ringShowsIcon = alwaysRing and settings.ringShowIcon ~= false
+    local nearbyCircleWithIcon = frame.nearby and settings.nearbyCircles == true
+        and settings.nearbyRings ~= true and settings.nearbyShowIcon == true
+    frame.ringLayout = not onEdge and (alwaysRing or (frame.nearby and settings.nearbyRings == true)
+        or nearbyCircleWithIcon)
+    if alwaysRing then
+        frame.ringShowsIcon = settings.ringShowIcon ~= false
+    else
+        frame.ringShowsIcon = settings.nearbyShowIcon == true
+    end
 
     frame.texture:ClearAllPoints()
     if frame.ringLayout then
-        local ringSize = RingSize()
+        local ringSize = nearbyCircleWithIcon and size or RingSize()
         frame:SetSize(ringSize, ringSize)
         frame.ring:SetTexture(nearbyIcon)
-        local r, g, b = RingColor(frame)
-        frame.ring:SetVertexColor(r, g, b, settings.ringOpacity or 1)
+        if nearbyCircleWithIcon then
+            frame.ring:SetVertexColor(1, 1, 1, 1)
+        else
+            local r, g, b = RingColor(frame)
+            frame.ring:SetVertexColor(r, g, b, settings.ringOpacity or 1)
+        end
         frame.texture:SetSize(size, size)
         frame.texture:SetPoint("TOP", frame, "BOTTOM", 0, -RING_GAP)
         frame.texture:SetTexture(frame.object.icon)
@@ -323,16 +373,36 @@ local function ApplyMinimapLayout(frame, onEdge)
 end
 source.ApplyLayout = ApplyMinimapLayout
 
+function source.ApplyPreviewPin(pin, distance, onEdge)
+    if HideNearbyNode(distance) then return false end
+    pin.nearby = UseNearbyMarker(GatherLite.db.profile.minimap, distance)
+    ApplyMinimapLayout(pin, onEdge)
+    return true
+end
+
 local function OnPinEnter(self)
     GatherLite:showTooltip(self)
 end
 
 local function OnPinLeave(self)
-    if GameTooltip:IsOwned(self) then GatherLite:hideTooltip() end
+    if GameTooltip and GameTooltip:IsOwned(self) then GatherLite:hideTooltip() end
+end
+
+local function RegisterMinimapPin(frame, floatOnEdge)
+    local node = frame.node
+    Pins:AddMinimapIconWorld(_GatherLite.name, frame, node.instance, node.worldX, node.worldY, floatOnEdge)
+    frame.floatOnEdge = floatOnEdge
+end
+
+local function SetPinMouseMotion(frame, enabled)
+    if frame.mouseEnabled == enabled then return end
+    if not enabled then OnPinLeave(frame) end
+    frame:SetMouseMotionEnabled(enabled)
+    frame.mouseEnabled = enabled
 end
 
 -- Create minimap node
-local function CreateMinimapNode(node, worldX, worldY, instanceID)
+local function CreateMinimapNode(node, worldX, worldY)
     if not GatherLite:IsLoaded() then
         return
     end
@@ -358,35 +428,12 @@ local function CreateMinimapNode(node, worldX, worldY, instanceID)
     f:SetFrameStrata(Minimap:GetFrameStrata());
     --f:SetFrameLevel(Minimap:GetFrameLevel() + 5);
 
-    if settings.tooltips == false then
-        f:SetMouseMotionEnabled(false)
-        f.mouseEnabled = false
-    end
+    SetPinMouseMotion(f, settings.tooltips ~= false)
     f:SetScript("OnEnter", OnPinEnter)
     f:SetScript("OnLeave", OnPinLeave)
 
-    Pins:AddMinimapIconWorld(_GatherLite.name, f, node.instance, node.worldX, node.worldY, settings.edge)
+    RegisterMinimapPin(f, settings.edge == true)
     return f;
-end
-
--- Reset minimap nodes
-local function ResetMinimap()
-    if not GatherLite:IsLoaded() then
-        return
-    end
-
-    iconsDirty = true
-    scanDirty = true
-    wipe(clusterCells)
-    wipe(activeClusterBuckets)
-
-    GatherLite:forEach(Frames.usedFrames, function(frame)
-        if frame.type == "minimap" then
-            if GameTooltip and GameTooltip:IsOwned(frame) then GatherLite:hideTooltip() end
-            frame.node.loaded = false;
-            frame:Unload()
-        end
-    end)
 end
 
 local function createNodeThread(type)
@@ -405,7 +452,7 @@ local function createNodeThread(type)
     for i = 1, #t do
         local node = t[i]
         if not node.loaded then
-            if CreateMinimapNode(node, worldX, worldY, instanceID) then
+            if CreateMinimapNode(node, worldX, worldY) then
                 node.loaded = true
                 created = created + 1
                 iconsDirty = true
@@ -448,12 +495,26 @@ local function compareVisibleFrames(a, b)
     return da < db or (da == db and a.frameId < b.frameId)
 end
 
-local function UpdateMinimapIcons(x, y, instanceID, mapID, force)
+local function UpdateMinimapIcons(x, y, instanceID, mapID, force, refreshLayout)
+    local settings = GatherLite.db.profile.minimap
     if x == nil or y == nil or instanceID == nil then
+        if refreshLayout then
+            for _, frame in pairs(Frames.usedFrames) do
+                if frame.type == "minimap" then
+                    if not MinimapFilter(frame.node) then
+                        OnPinLeave(frame)
+                        frame:Unload()
+                    else
+                        frame:SetAlpha(settings.opacity)
+                        ApplyMinimapLayout(frame)
+                        SetPinMouseMotion(frame, not frame.clustered and settings.tooltips ~= false)
+                    end
+                end
+            end
+        end
         return
     end
 
-    local settings = GatherLite.db.profile.minimap
     local inInstance = IsInInstance()
     local zoom = Minimap and Minimap.GetZoom and Minimap:GetZoom() or nil
     local radius = MinimapViewRadius()
@@ -466,7 +527,7 @@ local function UpdateMinimapIcons(x, y, instanceID, mapID, force)
     local showLabels = settings.showLabels == true
 
     local moved = HasMovedEnough(x, y, instanceID, mapID, lastIconsX, lastIconsY, lastIconsInstanceID, lastIconsMapID, 4)
-    local changed = force or iconsDirty or moved
+    local changed = force or refreshLayout or iconsDirty or moved
         or lastIconsInInstance ~= inInstance
         or lastIconsZoom ~= zoom
         or lastIconsRadius ~= radius
@@ -492,14 +553,21 @@ local function UpdateMinimapIcons(x, y, instanceID, mapID, force)
             end
             if inInstance or not distance or distance >= unloadRange
                 or not MinimapFilter(node) or HideNearbyNode(distance) then
+                OnPinLeave(frame)
                 frame:Unload()
                 changed = true
                 scanDirty = true
             else
                 local nearby = UseNearbyMarker(settings, distance)
+                local floatOnEdge = settings.edge == true
+                if frame.floatOnEdge ~= floatOnEdge then
+                    -- The library updates the registration in place when passed the same frame.
+                    RegisterMinimapPin(frame, floatOnEdge)
+                end
                 -- Use the library's placement, which accounts for minimap shape and rotation.
-                local onEdge = settings.edge == true and Pins:IsMinimapIconOnEdge(frame) == true
-                if frame.nearby ~= nearby or frame.onEdge ~= onEdge then
+                local onEdge = floatOnEdge and Pins:IsMinimapIconOnEdge(frame) == true
+                if refreshLayout then frame:SetAlpha(settings.opacity) end
+                if refreshLayout or frame.nearby ~= nearby or frame.onEdge ~= onEdge then
                     frame.nearby = nearby
                     ApplyMinimapLayout(frame, onEdge)
                     changed = true
@@ -599,20 +667,17 @@ local function UpdateMinimapIcons(x, y, instanceID, mapID, force)
     for i = 1, #visibleFrames do
         local frame = visibleFrames[i]
         local wantMouse = not frame.clustered and settings.tooltips ~= false
-        if frame.mouseEnabled ~= wantMouse then
-            frame:SetMouseMotionEnabled(wantMouse)
-            frame.mouseEnabled = wantMouse
-        end
+        SetPinMouseMotion(frame, wantMouse)
         UpdatePinVisibility(frame)
     end
 end
 
-local function Update(timeDelta, force)
+local function Update(timeDelta, force, refreshLayout)
     if not GatherLite:IsLoaded() then
         return
     end
 
-    local updateIcons = false
+    local updateIcons = refreshLayout
     local updateNodes = false
 
     if (force) then
@@ -671,6 +736,14 @@ local function Update(timeDelta, force)
         end
     end
 
+    if refreshLayout and not updateNodes and mapID and
+        (MinimapViewRadius() ~= lastIconsRadius or
+            HasMovedEnough(worldX, worldY, instanceID, mapID, lastScanX, lastScanY, lastScanInstanceID, lastScanMapID, 100)) then
+        RestartNodeWorkers()
+        scanDirty = true
+        updateNodes = true
+    end
+
     if (updateNodes) and mapID then
         if force or scanDirty or HasMovedEnough(worldX, worldY, instanceID, mapID, lastScanX, lastScanY, lastScanInstanceID, lastScanMapID, 100) then
             lastScanX, lastScanY, lastScanInstanceID, lastScanMapID = worldX, worldY, instanceID, mapID
@@ -695,13 +768,15 @@ local function Update(timeDelta, force)
         end
     end
 
-    -- Only active node workers need resuming between their five-second scans.
-    if coroutine.status(threadMining) ~= "dead" then coroutine.resume(threadMining) end
-    if coroutine.status(threadHerbalism) ~= "dead" then coroutine.resume(threadHerbalism) end
-    if coroutine.status(threadContainer) ~= "dead" then coroutine.resume(threadContainer) end
-    if coroutine.status(threadFishing) ~= "dead" then coroutine.resume(threadFishing) end
+    -- Resume active workers on frame updates or when a new discovery scan was requested.
+    if not refreshLayout or updateNodes then
+        if coroutine.status(threadMining) ~= "dead" then coroutine.resume(threadMining) end
+        if coroutine.status(threadHerbalism) ~= "dead" then coroutine.resume(threadHerbalism) end
+        if coroutine.status(threadContainer) ~= "dead" then coroutine.resume(threadContainer) end
+        if coroutine.status(threadFishing) ~= "dead" then coroutine.resume(threadFishing) end
+    end
 
-    if updateIcons then UpdateMinimapIcons(worldX, worldY, instanceID, mapID, force) end
+    if updateIcons then UpdateMinimapIcons(worldX, worldY, instanceID, mapID, force, refreshLayout) end
 end
 
 -- Module setup
@@ -727,7 +802,7 @@ source.setup = function()
         if node.instance ~= instanceID or not node.worldX or not node.worldY then return end
         local distance = math.sqrt(DistanceSq(worldX, worldY, node.worldX, node.worldY))
         if distance >= EffectiveLoadRange() or HideNearbyNode(distance) then return end
-        node.loaded = CreateMinimapNode(node, worldX, worldY, instanceID) ~= nil
+        node.loaded = CreateMinimapNode(node, worldX, worldY) ~= nil
         -- Recluster visible icons, retaining the existing discovery workers and timers.
         if node.loaded then
             iconsDirty = true
@@ -766,7 +841,6 @@ source.setup = function()
     GatherLite:On("settings:update", function()
         GatherLite:debug(_GatherLite.DEBUG_DEFAULT, "Update settings")
 
-        ResetMinimap()
-        Update(0, true)
+        if GatherLite:IsLoaded() then Update(0, DiscoverySettingsChanged(), true) end
     end);
 end

@@ -39,7 +39,7 @@ for _, key in ipairs({"EnableGamePadButton","EnableGamePadStick","SetWordWrap","
     "SetAllPoints","SetTexCoord","SetHorizTile","SetVertTile","SetVertexColor","SetHighlightTexture","SetThickness","SetScale","SetFrameStrata",
     "SetShadowOffset","SetShadowColor","SetAlpha","SetClampRectInsets","SetToplevel","EnableMouse","SetTitle","SetPortraitToAsset","SetMovable","SetClampedToScreen",
     "RegisterForDrag","StartMoving","StopMovingOrSizing","SetAutoFocus","SetMaxLetters","ClearFocus",
-    "SetAtlas","SetTextColor","SetJustifyV","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","EnableMouseWheel","SetMouseMotionEnabled","SetMouseClickEnabled"}) do methods[key]=function() end end
+    "SetAtlas","SetDrawLayer","SetRotation","SetTextColor","SetJustifyV","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","EnableMouseWheel","SetMouseMotionEnabled","SetMouseClickEnabled"}) do methods[key]=function() end end
 function methods:SetSize(w,h) self.width,self.height=w,h end
 function methods:SetWidth(w) self.width=w end
 function methods:SetHeight(h) self.height=h end
@@ -96,7 +96,7 @@ function methods:SetVerticalScroll(v) self.scroll=v end
 function methods:GetVerticalScroll() return self.scroll or 0 end
 function methods:GetStringHeight() return math.ceil(#(self.text or "")/110)*16 end
 function methods:GetVerticalScrollRange() return math.max(0,self.content.height-self.height) end
-function methods:Init(v) self.value=v end
+function methods:Init(v, _, _, _, formatters) self.value=v; self.formatters=formatters end
 function methods:SetValue(v) self.value=v; if self.callback then self.callback(self,v) end end
 function methods:RegisterCallback(_,fn) self.callback=fn end
 function methods:GetZoom() return 0 end
@@ -251,6 +251,7 @@ local HBD={
     end,
     GetPlayerWorldPosition=function() return -500,-500,0 end,
     GetPlayerZonePosition=function() return .5,.5,playerMap end,
+    GetZoneSize=function() return 1000,1000 end,
 }
 local localeTable = {}
 LibStub=function(key)
@@ -259,7 +260,7 @@ LibStub=function(key)
     elseif key=="HereBeDragons-2.0" then
         return HBD
     end
-    return {allFrames={}}
+    return {allFrames={},usedFrames={},EnsureLabel=function() end}
 end
 load("scripts/locales/enUS.lua")
 local events={}
@@ -382,6 +383,8 @@ assert(ticks>1 and previousProgress>0 and R.active,"route never yielded with pro
 R:Clear(); addon.predefined=originalPredefined
 load("scripts/settings.lua")
 load("scripts/ui.lua")
+load("scripts/modules/minimap.lua")
+load("scripts/maps/settings-preview.lua")
 load("scripts/maps/reveal-data.lua")
 load("scripts/maps/reveal.lua")
 load("scripts/maps/zoom.lua")
@@ -477,6 +480,73 @@ W.visibility.scripts.OnClick(); assert(W.mapOverlay.lines[1]:IsShown())
 W:SelectTab(2)
 assert(W.pages[2]:IsShown() and not W.pages[1]:IsShown())
 assert(W.frame:GetWidth()==1160 and W.frame:GetHeight()==710,"switching tabs must not resize the window")
+-- Both map previews show sample markers independently of recorded nodes and player location.
+do
+    local originalNodes = addon.nodes
+    addon.nodes = {}
+    local function previewPin(target, kind, ring)
+        for _, frame in ipairs(frames) do
+            if frame.type==target and frame.node and frame.node.type==kind and frame:IsVisible()
+                and (ring==nil or frame.ring:IsShown()==ring) then return frame end
+        end
+    end
+
+    local options = addon.SettingsOptions.args
+    local minimap = GatherLite.db.profile.minimap
+    local oldDistance = minimap.distance
+    minimap.distance = 100
+    W.settingsButtons.minimap.scripts.OnClick()
+    options.minimap.args.nearbyRings.set(nil,true)
+    W:RefreshSettings()
+    local near = assert(previewPin("minimap","mining",true),"the minimap preview must render a sample ring")
+    local far = assert(previewPin("minimap","herbalism",false),"the minimap preview must render a distant sample icon")
+    assert(far.texture:IsShown() and far.texture.texture=="herb")
+    assert(near.parent.clipsChildren and near.parent.parent.parent==W.pages[2],
+        "the live preview must stay outside the scrolling settings")
+    local terrain, presetZone
+    for _, frame in ipairs(frames) do
+        if frame.parent==near.parent and frame.texCoord and type(frame.texture)=="number" then terrain=true end
+        if frame.parent==near.parent.parent and frame:GetText()=="Zone 1429" then presetZone=true end
+    end
+    assert(terrain and presetZone,"the preview must draw artwork for the preset zone")
+
+    local function edgePin()
+        for _, frame in ipairs(frames) do
+            if frame.type=="minimap" and frame.onEdge and frame:IsVisible() then return frame end
+        end
+    end
+    local oldRange, oldEdge = minimap.range, minimap.edge
+    minimap.range, minimap.edge = 200, false
+    GatherLite:SetNodeTracking("minimap","mining",false)
+    W:RefreshSettings()
+    assert(not edgePin(),"off-screen samples must be hidden when edge markers are off")
+    local edgeToggle = W.settingsPanels.minimap.controls[6]
+    edgeToggle:SetChecked(true)
+    edgeToggle:GetScript("OnClick")(edgeToggle)
+    local edge = assert(edgePin(),"edge markers must be previewable at minimum range with mining disabled")
+    assert(edge.node.type=="herbalism" and edge.texture:IsShown() and not edge.ring:IsShown(),
+        "the rim must use the tracked resource icon even when ring mode is active")
+    assert(-edge.point[5]<edge.parent:GetHeight()*.08,"the edge marker must sit next to the top of the preview")
+    edgeToggle:SetChecked(false)
+    edgeToggle:GetScript("OnClick")(edgeToggle)
+    assert(not edgePin(),"turning edge markers off must remove the preview marker")
+    GatherLite:SetNodeTracking("minimap","mining",true)
+    minimap.range, minimap.edge = oldRange, oldEdge
+
+    W.settingsButtons.worldmap.scripts.OnClick()
+    local worldPin = assert(previewPin("worldmap","mining"),"the world map preview must render sample markers with an empty database")
+    assert(not near:IsVisible(),"switching settings categories must hide the previous preview")
+    local initialSize = worldPin:GetWidth()
+    for _, control in ipairs(W.settingsPanels.worldmap.controls) do
+        if control.AdjustBy then control:AdjustBy(1); break end
+    end
+    assert(worldPin:GetWidth()>initialSize,"the world map preview must update during a slider adjustment")
+    assert(not next(addon.nodes),"sample markers must not be added to gathering history")
+    options.worldmap.args.sliders.args.iconSize.set(nil,initialSize)
+    options.minimap.args.nearbyRings.set(nil,false)
+    minimap.distance, addon.nodes = oldDistance, originalNodes
+    W:RefreshSettings()
+end
 -- Create every settings category and exercise each native slider/checkbox.
 for _,button in pairs(W.settingsButtons) do button.scripts.OnClick() end
 for _,f in ipairs(frames) do
@@ -828,14 +898,57 @@ do
     assert(W.controllerMenu and W.controllerNavigation:GetCurrentButton()==W.controllerMenu.buttons[1])
     input.scripts.OnGamePadButtonDown(input,"PAD2")
     assert(not W.controllerMenu and W.controllerNavigation:GetCurrentButton()==dropdown)
+    W.settingsButtons.minimap:GetScript("OnClick")()
+    local controls = W.settingsPanels.minimap.controls
+    local style, ringSize = controls[1], controls[10]
+    assert(style.kind=="DropdownButton" and not style.mouseEnabled,
+        "Marker style must use a native dropdown with its mouse menu disabled in gamepad mode")
+    assert(controls[4].settingsY>style.settingsY, "map settings must flow beside the pinned preview")
+    local minimap = GatherLite.db.profile.minimap
+    local hide, circles, rings, always = minimap.hideNearbyNodes, minimap.nearbyCircles, minimap.nearbyRings, minimap.ringMarkers
+    W:SetControllerTarget(style)
+    input.scripts.OnGamePadButtonDown(input,"PAD1")
+    assert(W.controllerMenu and #W.controllerMenu.buttons == 5, "marker styles should share one controller menu")
+    W:SetControllerTarget(W.controllerMenu.buttons[4])
+    input.scripts.OnGamePadButtonDown(input,"PAD1")
+    assert(minimap.nearbyRings and not minimap.ringMarkers and not minimap.nearbyCircles and not minimap.hideNearbyNodes,
+        "choosing a nearby ring style must update the original marker settings")
+    assert(not W.controllerMenu and W.controllerNavigation:GetCurrentButton()==style,
+        "choosing a style must return focus to the picker")
+    assert(ringSize:IsVisible(), "ring appearance controls must be shown for a ring style")
+    enabled=false
+    W:UpdateDropdownInput()
+    assert(style.mouseEnabled and #style.menuRadios==5 and style:GetText()=="Colored rings when close",
+        "the native dropdown must show the current selection and all marker styles")
+    style.menuRadios[1].pick()
+    assert(style:GetText()=="Resource icons" and not W.controllerMenu,
+        "selecting a radio item must update the native dropdown")
+    enabled=true
+    W:UpdateDropdownInput()
+    assert(not minimap.hideNearbyNodes and not minimap.nearbyCircles and not minimap.nearbyRings and not minimap.ringMarkers,
+        "the mouse picker must support standard resource icons")
+    assert(not ringSize:IsVisible(), "ring appearance controls must be hidden in standard icon mode")
+    minimap.hideNearbyNodes, minimap.nearbyCircles, minimap.nearbyRings, minimap.ringMarkers = hide, circles, rings, always
     W:SelectTab(2); W.settingsButtons.worldmap:GetScript("OnClick")()
     local slider
     for _,control in ipairs(W.settingsPanels.worldmap.controls) do if control.AdjustBy then slider=control; break end end
     W:SetControllerTarget(slider)
     local initial=slider.value
+    local valueLabel
+    for _, frame in ipairs(frames) do
+        if frame.kind=="FontString" and frame.parent==slider.parent and frame.point and
+            frame.point[1]=="TOPRIGHT" and frame.point[5]==slider.point[3]-2 then
+            valueLabel=frame
+            break
+        end
+    end
+    assert(valueLabel and valueLabel.point[4]==-8 and slider.point[2]+slider:GetWidth()<=slider.parent:GetWidth()-76,
+        "slider track, steppers and amount must have separate room inside the card")
+    assert(not next(slider.formatters),"the slider template must not draw an external value label")
     input.scripts.OnGamePadButtonDown(input,"PADDRIGHT")
     input.scripts.OnGamePadButtonUp(input,"PADDRIGHT")
     assert(slider.value>initial and not W.editSlider,"D-pad must adjust without Confirm")
+    assert(tonumber(valueLabel:GetText())==slider.value,"the in-card value must update with the slider")
     local increased=slider.value
     input.scripts.OnGamePadStick(input,"Movement",-.8,0)
     input.scripts.OnGamePadStick(input,"Movement",0,0)

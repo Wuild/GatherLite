@@ -22,6 +22,7 @@ local function makeFrame(parent)
         self.events[event] = true
     end
     function f:SetTexture(path) self.texturePath = path end
+    function f:SetAlpha(alpha) self.alpha = alpha end
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
@@ -87,10 +88,12 @@ IsInInstance = function() return false end
 tinsert, tremove = table.insert, table.remove
 local pins = { minimap = {}, worldmap = {} }
 local pinAdds, pinRemoves = 0, 0
-function pins:AddMinimapIconWorld(_, frame, instance, x, y)
+function pins:AddMinimapIconWorld(_, frame, instance, x, y, floatOnEdge)
     assert(type(instance) == "number" and type(x) == "number" and type(y) == "number", "invalid minimap pin position")
     pinAdds = pinAdds + 1
     self.minimap[frame] = true
+    frame.registeredOnEdge = floatOnEdge
+    frame.minimapRegistrations = (frame.minimapRegistrations or 0) + 1
     frame:Show()
 end
 function pins:AddWorldMapIconMap(_, frame) pinAdds=pinAdds+1; self.worldmap[frame] = true; frame:Show() end
@@ -490,6 +493,19 @@ for frame in pairs(pins.minimap) do
     end
 end
 assert(visible==1 and hidden==3,"coincident circles across categories must share one visible marker")
+local herbPin
+for frame in pairs(pins.minimap) do
+    if frame.node.type == "herbalism" then herbPin = frame; break end
+end
+local herbRegistrations = herbPin.minimapRegistrations
+click("minimap", 1)
+assert(count("minimap", objects[1]) == 0 and pins.minimap[herbPin]
+    and herbPin.minimapRegistrations == herbRegistrations,
+    "changing a tracking filter must remove only the nodes that no longer match")
+click("minimap", 1)
+assert(count("minimap", objects[1]) == 1 and pins.minimap[herbPin]
+    and herbPin.minimapRegistrations == herbRegistrations,
+    "restoring a tracking filter must add only newly eligible pins")
 -- Existing saved settings can contain both flags: explicit hiding wins.
 GatherLite.db.profile.minimap.hideNearbyNodes=true
 tick(1.1)
@@ -506,9 +522,16 @@ do
     local oldSize, oldRingSize = settings.size, settings.ringSize
     settings.edge = true
     click("minimap", 1)
+    local pin = assert(next(pins.minimap))
     minimapOptions.ringMarkers.set(nil, true)
     assert(not circlesOption.get() and not hideOption.get(), "ring mode must disable other nearby modes")
-    local pin = assert(next(pins.minimap))
+    assert(pins.minimap[pin], "switching to rings must retain the existing registration")
+    local adds, removes = pinAdds, pinRemoves
+    local discoveryCalls, originalDiscovery = 0, GatherLite.GetNearbyZoneNodes
+    GatherLite.GetNearbyZoneNodes = function(self, ...)
+        discoveryCalls = discoveryCalls + 1
+        return originalDiscovery(self, ...)
+    end
     local icon = GatherLite:GetNodeObject(objects[1]).icon
     assert(pin.ring:IsShown() and pin.ring.texturePath == circle and pin.texture.texturePath == icon)
     assert(pin.texture.point[1] == "TOP" and pin.texture.point[3] == "BOTTOM", "icon must sit below the ring")
@@ -530,6 +553,22 @@ do
     sliders.ringSize.set(nil, 24)
     sliders.iconSize.set(nil, 12)
     assert(pin.width == 24 and pin.texture.width == 12 and pin.hitInsets[4] == -13, "sliders must resize the displayed pin")
+    local oldOpacity = settings.opacity
+    sliders.iconOpacity.set(nil, .6)
+    GatherLite:Trigger("settings:update")
+    assert(pin.alpha == .6 and pins.minimap[pin] and pinAdds == adds and pinRemoves == removes,
+        "appearance and tooltip changes must update the visible pin without unregistering it")
+    assert(discoveryCalls == 0, "stationary appearance changes must not restart node discovery")
+    sliders.iconOpacity.set(nil, oldOpacity)
+    GatherLite.GetNearbyZoneNodes = originalDiscovery
+
+    -- An edge preference change updates HereBeDragons without releasing the pin.
+    minimapOptions.edge.set(nil, false)
+    assert(pins.minimap[pin] and not pin.registeredOnEdge and pinRemoves == removes,
+        "edge changes must update the existing registration without removing it")
+    minimapOptions.edge.set(nil, true)
+    assert(pins.minimap[pin] and pin.registeredOnEdge and pinRemoves == removes,
+        "reenabling edge placement must retain the pin")
 
     local miningRank = 0
     C_SkillInfo = { GetSkillLineInfoByID = function() return {rank = miningRank} end }
@@ -558,8 +597,8 @@ do
     minimapOptions.nearbyRings.set(nil, true)
     assert(not minimapOptions.ringMarkers.get() and not hideOption.get() and not circlesOption.get(),
         "nearby rings must disable the other marker modes")
-    assert(not sliders.ringSize.disabled() and minimapOptions.ringShowIcon.disabled(),
-        "nearby rings use ring styling and always replace the icon")
+    assert(not sliders.ringSize.disabled() and not minimapOptions.ringShowIcon.disabled()
+        and not minimapOptions.ringShowIcon.get(), "nearby rings should offer an optional icon")
     pin = assert(next(pins.minimap))
     assert(not pin.ring:IsShown() and pin.texture:IsShown() and pin.texture.texturePath == icon,
         "distant pins must keep their resource icons")
@@ -571,6 +610,20 @@ do
     tick(1.1)
     assert(pins.minimap[pin] and not pin.ring:IsShown() and pin.texture:IsShown(),
         "reaching the distance boundary must restore the icon on the same pin")
+    minimapOptions.ringShowIcon.set(nil, true)
+    playerY = 600
+    tick(1.1)
+    pin = assert(next(pins.minimap))
+    assert(pin.ring:IsShown() and pin.texture:IsShown() and pin.texture.point[3] == "BOTTOM",
+        "nearby rings must show the icon underneath when enabled")
+    circlesOption.set(nil, true)
+    pin = assert(next(pins.minimap))
+    assert(not minimapOptions.ringShowIcon.disabled() and pin.ring:IsShown() and pin.texture:IsShown()
+        and pin.texture.point[3] == "BOTTOM", "nearby circles must also support an icon underneath")
+    minimapOptions.ringShowIcon.set(nil, false)
+    pin = assert(next(pins.minimap))
+    assert(not pin.ring:IsShown() and pin.texture.texturePath == circle,
+        "disabling the icon must restore the plain nearby circle")
     playerX, playerY = 500, 500
     minimapOptions.ringMarkers.set(nil, true)
     assert(not minimapOptions.nearbyRings.get(), "always-on rings must disable nearby rings")
@@ -1311,6 +1364,12 @@ do
     radius = 80
     update(updateFrame, 1.1)
     assert(not pin:IsShown(), "a smaller radius must clip a pin even at the same zoom")
+    library:AddMinimapIconWorld("GatherLite", pin, 0, 575, 500, true)
+    update(updateFrame, .1)
+    assert(pin:IsShown() and library:IsMinimapIconOnEdge(pin), "updating a registration must float the same pin")
+    library:AddMinimapIconWorld("GatherLite", pin, 0, 575, 500, false)
+    update(updateFrame, .1)
+    assert(not pin:IsShown(), "updating the same registration can also restore clipping")
     radius = 100
     update(updateFrame, 1.1)
     assert(pin:IsShown(), "restoring the radius must show the pin again")

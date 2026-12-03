@@ -30,6 +30,7 @@ scripts\ui.lua
 scripts\maps\reveal-data.lua
 scripts\maps\reveal.lua
 scripts\maps\zoom.lua
+scripts\maps\settings-preview.lua
 scripts\map.xml
 scripts\maps\controller-input.lua
 scripts\maps\controller.lua

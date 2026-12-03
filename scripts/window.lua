@@ -466,8 +466,9 @@ end
 -- taints the controller binding stack (ADDON_ACTION_FORBIDDEN on close). The
 -- controller opens the addon-owned menu instead, so the arrows ignore the mouse.
 function Window:UpdateDropdownInput()
-    local profiles = self.settingsPanels and self.settingsPanels.profiles
-    if profiles then profiles:UpdateDropdownInput() end
+    for _, panel in pairs(self.settingsPanels or {}) do
+        if panel.UpdateDropdownInput then panel:UpdateDropdownInput() end
+    end
     local bar = self.breadcrumb
     if not bar then return end
     local mouse = not (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() == true)
@@ -547,31 +548,20 @@ function Window:CreateSettings(page)
     local rail=CreateFrame("Frame",nil,page)
     rail:SetPoint("TOPLEFT"); rail:SetPoint("BOTTOMLEFT"); rail:SetWidth(184)
     UI.Background(rail,.19,.125,.065,1); UI.Border(rail)
-    UI.Text(rail,T("window.settings.preferences"),"GameFontNormalSmall"):SetPoint("TOPLEFT",12,-16)
-    local groups={"general","worldmap","minimap","hud","circularHUD","tracking","debugging","profiles"}
+    UI.Text(rail,T("window.tab.settings"),"GameFontNormalLarge"):SetPoint("TOPLEFT",16,-16)
+    local groups={"general","minimap","worldmap","tracking","hud","circularHUD","profiles","debugging"}
     self.settingsOrder=groups
-    local labels={"settings.general","window.settings.world_map","settings.minimap","settings.hud","settings.circular_hud","window.settings.resources","settings.debugging","settings.profiles.title"}
-    local icons={"Interface\\Icons\\inv_misc_spyglass_02","Interface\\Icons\\INV_Misc_Map_01",
-        "compass","compass","Interface\\Icons\\INV_Misc_Spyglass_03","Interface\\Icons\\INV_Ore_Copper_01","Interface\\Icons\\Trade_Engineering","Interface\\Icons\\INV_Misc_Book_09"}
-    local descriptions={
-        "window.settings.general.description",
-        "window.settings.world_map.description",
-        "window.settings.minimap.description",
-        "settings.hud.description",
-        "settings.circular_hud.description",
-        "window.settings.resources.description",
-        "window.settings.debugging.description",
-        "settings.profiles.description",
-    }
+    local labels={"settings.general","settings.minimap","window.settings.world_map","window.settings.resources",
+        "settings.hud","settings.circular_hud","settings.profiles.title","settings.debugging"}
+    local divider=rail:CreateTexture(nil,"BORDER")
+    divider:SetSize(152,1)
+    divider:SetPoint("TOPLEFT",16,-303)
+    divider:SetColorTexture(.74,.58,.34,.45)
     self.settingsTitle=UI.InkText(page,"","GameFontNormalLarge")
     self.settingsTitle:SetPoint("TOPLEFT",204,-18)
     self.settingsTitle:SetTextColor(.25,.14,.055)
-    self.settingsDescription=UI.InkText(page,"","GameFontHighlightSmall")
-    self.settingsDescription:SetPoint("TOPLEFT",204,-44)
-    self.settingsDescription:SetWidth(884)
-    self.settingsDescription:SetTextColor(.36,.25,.13)
     for i,key in ipairs(groups) do
-        local group=addon.SettingsOptions.args[key]
+        local group=addon.GetSettingsPanel(key)
         local button=UI.NavButton(rail,T(labels[i]),168,function()
             if self.EndSliderEdit then self:EndSliderEdit() end
             if self.CloseSettingsMenu then self:CloseSettingsMenu() end
@@ -582,12 +572,12 @@ function Window:CreateSettings(page)
             end
             for id,panel in pairs(self.settingsPanels) do panel:SetShown(id==key) end
             for id,tab in pairs(self.settingsButtons) do tab:Select(id==key) end
-            self.settingsTitle:SetText(T(labels[i])); self.settingsDescription:SetText(T(descriptions[i]))
+            self.settingsTitle:SetText(T(labels[i]))
             self:RefreshSettings()
             if self.SetControllerTarget then self:SetControllerTarget(self.settingsPanels[key].controls[1]) end
-        end,icons[i])
-        button:SetHeight(42)
-        button:SetPoint("TOPLEFT",8,-42-(i-1)*48)
+        end)
+        button:SetHeight(36)
+        button:SetPoint("TOPLEFT",8,-49-(i-1)*41-(i>=7 and 18 or 0))
         self.settingsButtons[key]=button
         if i==1 then self.settingsFirst=button end
     end
