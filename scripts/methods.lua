@@ -268,21 +268,6 @@ function GatherLite:findSpellType(spell)
     end
 end
 
-function dump(o)
-    if type(o) == 'table' then
-        local s = '{ '
-        for k, v in pairs(o) do
-            if type(k) ~= 'number' then
-                k = '"' .. k .. '"'
-            end
-            s = s .. '[' .. k .. '] = ' .. dump(v) .. ','
-        end
-        return s .. '} '
-    else
-        return tostring(o)
-    end
-end
-
 function GatherLite:findLoot(list, name)
     for item, data in pairs(list) do
         if data.name == name then
@@ -1090,7 +1075,7 @@ function GatherLite:GetNodeTracking(target, nodeType)
 end
 
 function GatherLite:SetNodeTracking(target, nodeType, value)
-    if target ~= "hud" and self.db and self.db.char then
+    if target ~= "hud" and target ~= "circularHUD" and self.db and self.db.char then
         self.db.char.professionTrackingManual = true
     end
     local tracking = ensureMapTracking(target)
@@ -1203,7 +1188,7 @@ local function loadDatabase(type)
         if existingNode then
             existingNode.loot = node.loot;
             existingNode.coins = node.coins;
-            existingNode.lastvisit = node.lastvisit;
+            existingNode.date = node.date;
         else
             local x, y, instance = HBD:GetWorldCoordinatesFromZone(node.posX, node.posY, node.mapID);
             node.predefined = false;
@@ -1272,23 +1257,24 @@ function GatherLite:Load()
 end
 
 function GatherLite:SendVersionCheck()
-    if IsInGuild() then
-        GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "GUILD")
+    if GatherLite.NewVersionExists or not Semver or not Semver.Parse or not Semver:Parse(_GatherLite.version) then
+        return
     end
 
-    local inInstance, instanceType = IsInInstance()
+    local payload = GatherLite:Serialize(_GatherLite.version)
+    local prefix = _GatherLite.name .. "Ver"
 
-    if instanceType == "pvp" then
-        GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "BATTLEGROUND")
-    else
-        if IsInRaid() then
-            GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "RAID")
-        elseif IsInGroup(LE_PARTY_CATEGORY_HOME) then
-            GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "PARTY")
-        end
+    if IsInGuild and IsInGuild() then
+        GatherLite:SendCommMessage(prefix, payload, "GUILD")
     end
 
-    GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "YELL")
+    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+        GatherLite:SendCommMessage(prefix, payload, "INSTANCE_CHAT")
+    elseif IsInRaid and IsInRaid() then
+        GatherLite:SendCommMessage(prefix, payload, "RAID")
+    elseif IsInGroup and LE_PARTY_CATEGORY_HOME and IsInGroup(LE_PARTY_CATEGORY_HOME) then
+        GatherLite:SendCommMessage(prefix, payload, "PARTY")
+    end
 end
 
 function GatherLite:VersionCheck(event, msg, channel, sender)
@@ -1299,8 +1285,8 @@ function GatherLite:VersionCheck(event, msg, channel, sender)
 
     GatherLite:debug(_GatherLite.DEBUG_P2P, "Version check from", channel, sender, message)
 
-    local removeVersion = Semver:Parse(message);
-    if not removeVersion then
+    local remoteVersion = Semver:Parse(message);
+    if not remoteVersion then
         return
     end
 
@@ -1309,12 +1295,10 @@ function GatherLite:VersionCheck(event, msg, channel, sender)
         return
     end
 
-    if localVersion < removeVersion and not GatherLite.NewVersionExists then
+    if localVersion < remoteVersion and not GatherLite.NewVersionExists then
         GatherLite.NewVersionExists = true;
-        GatherLite:print("A new version of", _GatherLite.name, "has been detected, please visit curseforge.com to download the latest version, or use the twitch app to keep you addons updated")
+        GatherLite:print("A new version of", _GatherLite.name, "has been detected. Please visit curseforge.com to download the latest version.")
     end
-
-
 end
 
 function GatherLite:ShowSettings()

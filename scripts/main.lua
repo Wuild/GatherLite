@@ -133,20 +133,17 @@ local function RefreshLauncherTooltip()
 end
 
 function GatherLite:GatherSlash(input)
-    input = string.trim(input, " ");
-    if input == "" or not input then
-        GatherLite:ShowSettings();
-        return ;
+    input = type(input) == "string" and string.trim(input, " ") or ""
+    if input == "" then
+        GatherLite:ShowSettings()
+        return
     end
 
     if input == "debugging" then
-        if GatherLite.db.char.debugging then
-            GatherLite.db.char.debugging = false;
-            GatherLite:print("debugging", GatherLite:Colorize("disabled", "red"));
-        else
-            GatherLite.db.char.debugging = true;
-            GatherLite:print("debugging", GatherLite:Colorize("enabled", "green"));
-        end
+        local debug = GatherLite.db and GatherLite.db.global and GatherLite.db.global.debug
+        if not debug then return end
+        debug.enabled = not debug.enabled
+        GatherLite:print("debugging", GatherLite:Colorize(debug.enabled and "enabled" or "disabled", debug.enabled and "green" or "red"))
     end
 end
 
@@ -394,7 +391,7 @@ function GatherLite:OnInitialize()
     GatherLite:RegisterChatCommand("gathergps", "ToggleGPS")
 
     GatherLite:RegisterComm(_GatherLite.name .. "Ver", "VersionCheck")
-    GatherLite:ScheduleRepeatingTimer("SendVersionCheck", 300)
+    GatherLite:ScheduleRepeatingTimer("SendVersionCheck", 3600)
 end
 
 local function tooltipLeftLine(tooltip, index)

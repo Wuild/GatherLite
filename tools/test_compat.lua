@@ -478,4 +478,46 @@ position = { .5, .5, 1429 }
 GetNumLootItems = function() return 1 end
 sent("after-reload"); succeeded("after-reload"); event("LOOT_OPENED")
 check(personal.mining[1].loot[1].count == 4, "post-reload gather continues existing loot history")
+
+-- Runtime bug regressions: global leak, version check channels (#187), slash command, circularHUD tracking, skill modifier
+check(_G.dump == nil, "methods.lua must not leak a global dump function")
+
+local sentChannels = {}
+GatherLite.Serialize = function(_, v) return v end
+GatherLite.SendCommMessage = function(_, _, _, channel) sentChannels[#sentChannels + 1] = channel end
+libraries["Semver"].Parse = function(_, v) return type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and v or nil end
+IsInGuild = function() return true end
+IsInRaid = function() return false end
+LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = 1, 2
+IsInGroup = function(cat) return cat == LE_PARTY_CATEGORY_INSTANCE end
+addon.version = "@project-version@"
+GatherLite:SendVersionCheck()
+check(#sentChannels == 0, "dev version skips version check broadcast")
+addon.version = "8.4.21"
+GatherLite.NewVersionExists = false
+GatherLite:SendVersionCheck()
+check(#sentChannels == 2 and sentChannels[1] == "GUILD" and sentChannels[2] == "INSTANCE_CHAT",
+    "version check uses GUILD and INSTANCE_CHAT and never YELL or BATTLEGROUND")
+GatherLite.NewVersionExists = true
+sentChannels = {}
+GatherLite:SendVersionCheck()
+check(#sentChannels == 0, "version check stops broadcasting once an update is detected")
+GatherLite.NewVersionExists = false
+
+local settingsOpened = 0
+string.trim = function(s) return s:match("^%s*(.-)%s*$") end
+GatherLite.ShowSettings = function() settingsOpened = settingsOpened + 1 end
+GatherLite.db.global.debug = { enabled = false, types = {} }
+GatherLite:GatherSlash(nil)
+check(settingsOpened == 1, "slash command handles nil input safely")
+GatherLite:GatherSlash("debugging")
+check(GatherLite.db.global.debug.enabled == true, "/gather debugging toggles db.global.debug.enabled")
+
+GatherLite.db.char = { professionTrackingManual = nil }
+GatherLite:SetNodeTracking("circularHUD", "mining", false)
+check(GatherLite.db.char.professionTrackingManual == nil, "circularHUD tracking does not lock profession auto-tracking")
+
+C_SkillInfo = { GetSkillLineInfoByID = function(id) return id == 182 and { name = "Herbalism", rank = 50, modifier = 15 } end }
+check(API.GetProfessionLevelByID(182) == 65, "GetProfessionLevelByID includes skill modifier")
+
 print("Passed " .. tests .. " Forever checks")

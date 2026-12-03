@@ -10,11 +10,13 @@ local function loadEnabled()
     if not GatherLite.db.global.usePredefined or not addon.predefined then return end
 
     local hud = GatherLite.db.profile.hud
+    local circularHUD = GatherLite.db.profile.circularHUD
     for objectID, maps in pairs(addon.predefined) do
         local object = GatherLite:GetNodeObject(objectID)
         local kind = object and kinds[object.type]
         if kind and (GatherLite:GetNodeTracking("minimap", kind) or GatherLite:GetNodeTracking("worldmap", kind)
-            or (hud and hud.enabled and not hud.mirrorMinimap and GatherLite:GetNodeTracking("hud", kind))) then
+            or (hud and hud.enabled and not hud.mirrorMinimap and GatherLite:GetNodeTracking("hud", kind))
+            or (circularHUD and circularHUD.enabled and not circularHUD.mirrorMinimap and GatherLite:GetNodeTracking("circularHUD", kind))) then
             for mapID, coords in pairs(maps) do
                 -- Share immutable metadata across every point on this object/map.
                 -- No empty loot tables, coins, dates, or instance IDs in the data.
