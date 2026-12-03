@@ -90,7 +90,7 @@ local WorldmapFilter = function(node)
     end
 
     -- check if the node type is should be ignored.
-    if GatherLite:IsIgnored(node.object) then
+    if GatherLite:IsIgnored(node.object) or GatherLite:IsFilteredBySkill(node.object) then
         return false
     end
     return true;
@@ -405,6 +405,31 @@ local function HideZoneList()
     if zoneList then zoneList:Hide() end
 end
 
+local function worldMapNormalizedCursor()
+    local map = WorldMapFrame
+    local scroll = map.ScrollContainer
+    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+        and map.IsMapFocused and map:IsMapFocused()
+        and scroll and scroll.GetGamepadCursorPosition then
+        local gx, gy = scroll:GetGamepadCursorPosition()
+        if not gx or not gy then return end
+        local canvas = map.GetCanvas and map:GetCanvas()
+        if canvas and canvas.GetLeft and canvas.GetTop and canvas.GetWidth and canvas.GetHeight then
+            local left, top = canvas:GetLeft(), canvas:GetTop()
+            local width, height = canvas:GetWidth(), canvas:GetHeight()
+            if left and top and width and height and width > 0 and height > 0 then
+                local scale = (canvas.GetEffectiveScale and scroll.GetEffectiveScale)
+                    and (canvas:GetEffectiveScale() / scroll:GetEffectiveScale()) or 1
+                return (gx - left * scale) / (width * scale), (top * scale - gy) / (height * scale)
+            end
+        end
+        return
+    end
+    if map.IsCanvasMouseFocus and map:IsCanvasMouseFocus() and map.GetNormalizedCursorPosition then
+        return map:GetNormalizedCursorPosition()
+    end
+end
+
 function source.UpdateZoneList(elapsed)
     if not GatherLite:IsLoaded() or not GatherLite.db.profile.worldmap.enabled
         or not GatherLite.db.profile.worldmap.zoneTooltip or not WorldMapFrame:IsVisible() then
@@ -414,9 +439,13 @@ function source.UpdateZoneList(elapsed)
     zoneElapsed = zoneElapsed + (elapsed or 0)
     if zoneElapsed < 0.15 then return end
     zoneElapsed = 0
-    -- Require canvas focus so menus and individual pin tooltips take priority.
-    if not WorldMapFrame.IsCanvasMouseFocus or not WorldMapFrame:IsCanvasMouseFocus()
-        or not WorldMapFrame.GetNormalizedCursorPosition or not C_Map.GetMapInfoAtPosition then
+    -- Require canvas or gamepad map focus so menus and individual pin tooltips take priority.
+    if not C_Map.GetMapInfoAtPosition then
+        HideZoneList()
+        return
+    end
+    local x, y = worldMapNormalizedCursor()
+    if not x or not y or x < 0 or x > 1 or y < 0 or y > 1 then
         HideZoneList()
         return
     end
@@ -424,11 +453,6 @@ function source.UpdateZoneList(elapsed)
     -- Neighboring zones are also hit-testable on zone maps; require a continent view.
     local mapInfo = mapID and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
     if not mapInfo or mapInfo.mapType ~= 2 then
-        HideZoneList()
-        return
-    end
-    local x, y = WorldMapFrame:GetNormalizedCursorPosition()
-    if not mapID or not x or not y or x < 0 or x > 1 or y < 0 or y > 1 then
         HideZoneList()
         return
     end
@@ -444,10 +468,19 @@ function source.UpdateZoneList(elapsed)
     hoveredZoneID, zoneListHeight = info.mapID, height
     if not zoneList then
         zoneList = CreateFrame("Frame", "GatherLiteZoneList", parent)
-        zoneList:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -36)
+        -- Offset right of the world-map button column so the list never overlaps map controls.
+        zoneList:SetPoint("TOPLEFT", parent, "TOPLEFT", 44, -12)
         zoneList:EnableMouse(false)
         zoneList:SetFrameStrata(WorldMapFrame:GetFrameStrata())
         if parent.GetFrameLevel then zoneList:SetFrameLevel(parent:GetFrameLevel() + 10) end
+        if _GatherLite.UI then
+            _GatherLite.UI.Background(zoneList, .06, .045, .03, .92)
+            _GatherLite.UI.Border(zoneList)
+        elseif zoneList.CreateTexture then
+            local bg = zoneList:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            if bg.SetColorTexture then bg:SetColorTexture(.06, .045, .03, .92) end
+        end
         zoneList.title = zoneList:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         zoneList.title:SetPoint("TOPLEFT", 10, -10)
         zoneList.title:SetJustifyH("LEFT")

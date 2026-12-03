@@ -35,12 +35,20 @@ function addon.WindowController.Attach(window)
         if active() and target then SmartNavigation:SetTargetButtonForFrame(frame, target) end
     end
     function window:FocusRouteAction() self:SetControllerTarget(action()) end
+    local function T(key) return GatherLite:translate(key) end
+    local function firstEnabledControl(panel)
+        for _, control in ipairs(panel and panel.controls or {}) do
+            if control:IsVisible() and (not control.IsEnabled or control:IsEnabled()) then
+                return control
+            end
+        end
+    end
     local sliderBindings, sliderDirection, sliderDelay
     function window:EndSliderEdit()
         if self.editSlider and sliderBindings then GamepadMode.DeactivateBindingGroup(sliderBindings) end
         self.editSlider,sliderDirection=nil,nil
         if self.selectedTab==2 and self.footer then
-            self.footer:SetText("D-pad / stick: navigate | Left / Right: adjust slider | Confirm: toggle | Back: categories | Right stick: scroll")
+            self.footer:SetText(T("window.footer.controller.settings"))
         end
     end
     function window:BeginSliderEdit(slider)
@@ -63,14 +71,13 @@ function addon.WindowController.Attach(window)
         self.editSlider=slider
         self:SetControllerTarget(slider)
         GamepadMode.ActivateBindingGroup(sliderBindings)
-        self.footer:SetText("Editing slider: Left / Right to adjust (hold to repeat) | Confirm or Back to finish | Changes save automatically")
+        self.footer:SetText(T("window.footer.controller.slider"))
     end
     local function settingsJumps(jump,dir)
         for key,button in pairs(window.settingsButtons) do
             jump(button,dir.RIGHT,function()
                 if window.settingsCategory~=key then button:GetScript("OnClick")() end
-                local panel=window.settingsPanels[key]
-                return panel and panel.controls[1]
+                return firstEnabledControl(window.settingsPanels[key])
             end)
         end
         local panel=window.settingsPanels[window.settingsCategory]
@@ -143,6 +150,11 @@ function addon.WindowController.Attach(window)
                 jump(self.zoneFilter,dir.DOWN,resource)
             end
             jump(self.search,dir.DOWN,self.categoryButtons and self.categoryButtons[1])
+            if self.resetSearch then
+                jump(self.search,dir.RIGHT,self.resetSearch)
+                jump(self.resetSearch,dir.LEFT,self.search)
+                jump(self.resetSearch,dir.DOWN,self.categoryButtons and self.categoryButtons[#self.categoryButtons])
+            end
             jump(self.map,dir.RIGHT,resource)
             jump(self.map,dir.UP,function() return self.breadcrumb.homeButton end)
             for _, row in ipairs(self.rows) do
@@ -169,12 +181,14 @@ function addon.WindowController.Attach(window)
         if self.helpStep then
             self:UpdateOnboarding()
         elseif self.selectedTab==2 and not self.editSlider then
-            self.footer:SetText("D-pad / stick: navigate | Left / Right: adjust slider | Confirm: toggle | Back: categories | Right stick: scroll")
+            SmartNavigation:SetScrollFrameForFrame(frame,self.settingsPanels[self.settingsCategory])
+            self.footer:SetText(T("window.footer.controller.settings"))
         elseif self.selectedTab==3 then
             SmartNavigation:SetScrollFrameForFrame(frame,self.changelogScroll)
-            self.footer:SetText("D-pad / stick: controls | Right stick: scroll release notes | Tabs: switch pages")
+            self.footer:SetText(T("window.footer.controller.changelog"))
         elseif self.selectedTab==1 then
-            self.footer:SetText("D-pad: controls | Map: stick moves cursor, Confirm enters zone | Shoulders: zoom | Right stick: scroll")
+            SmartNavigation:SetScrollFrameForFrame(frame,self.list)
+            self.footer:SetText(T("window.footer.controller.map"))
         end
         if resetFocus then
             SmartNavigation:ClearLastTarget(frame)
@@ -200,7 +214,7 @@ function addon.WindowController.Attach(window)
         end
         if window.helpStep then window:UpdateOnboarding() end
         if window.footer and window.selectedTab==1 then
-            window.footer:SetText("Scroll to zoom | Drag to pan | Click a zone to enter | Right-click to go back")
+            window.footer:SetText(T("window.footer.map"))
         end
     end
     frame.FocusGamepad = function() window:RefreshController(true) end

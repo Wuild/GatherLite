@@ -66,6 +66,10 @@ _GatherLite.configsDefaults = {
         debugging = false,
         p2p = { guild = true },
         ignore = {},
+        skillFilter = {
+            hideAboveSkill = false,
+            hideGreyNodes = false,
+        },
         tracking = {
             mining = true,
             herbalism = true,

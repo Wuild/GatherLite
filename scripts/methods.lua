@@ -374,21 +374,6 @@ function GatherLite:findSpellType(spell)
     end
 end
 
-function dump(o)
-    if type(o) == 'table' then
-        local s = '{ '
-        for k, v in pairs(o) do
-            if type(k) ~= 'number' then
-                k = '"' .. k .. '"'
-            end
-            s = s .. '[' .. k .. '] = ' .. dump(v) .. ','
-        end
-        return s .. '} '
-    else
-        return tostring(o)
-    end
-end
-
 function GatherLite:findLoot(list, name)
     for item, data in pairs(list) do
         if data.name == name then
@@ -1226,7 +1211,7 @@ function GatherLite:GetNodeTracking(target, nodeType)
 end
 
 function GatherLite:SetNodeTracking(target, nodeType, value)
-    if target ~= "hud" and self.db and self.db.char then
+    if target ~= "hud" and target ~= "circularHUD" and self.db and self.db.char then
         self.db.char.professionTrackingManual = true
     end
     local tracking = ensureMapTracking(target)
@@ -1279,6 +1264,39 @@ function GatherLite:IsIgnored(objectID)
     return GatherLite.db.char.ignore[objectID] or false
 end
 
+local skillFilterProfessions = { ore = "mining", herb = "herbalism" }
+local skillFilterSkillLines = { ore = 186, herb = 182 }
+
+function GatherLite:IsFilteredBySkill(objectID)
+    local char = self.db and self.db.char
+    local filter = char and char.skillFilter
+    if not filter or (not filter.hideAboveSkill and not filter.hideGreyNodes) then
+        return false
+    end
+    local object = self:GetNodeObject(objectID)
+    local levels = object and object.levels
+    if not levels or not levels[1] then
+        return false
+    end
+    local skillLine = skillFilterSkillLines[object.type]
+    local rank
+    if skillLine and C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+        local info = C_SkillInfo.GetSkillLineInfoByID(skillLine)
+        rank = info and ((info.rank or 0) + (info.modifier or 0)) or 0
+    else
+        local profKey = skillFilterProfessions[object.type]
+        if not profKey then return false end
+        rank = self:GetProfessionLevel(self:translate(profKey))
+    end
+    if filter.hideAboveSkill and rank < levels[1] then
+        return true
+    end
+    if filter.hideGreyNodes and levels[4] and rank >= levels[4] then
+        return true
+    end
+    return false
+end
+
 function GatherLite:SetIgnored(object, value)
     for i, id in pairs(object.id) do
         GatherLite.db.char.ignore[id] = value
@@ -1306,7 +1324,7 @@ local function loadDatabase(type)
         if existingNode then
             existingNode.loot = node.loot;
             existingNode.coins = node.coins;
-            existingNode.lastvisit = node.lastvisit;
+            existingNode.date = node.date;
         else
             local x, y, instance = HBD:GetWorldCoordinatesFromZone(node.posX, node.posY, node.mapID);
             node.predefined = false;
@@ -1375,23 +1393,24 @@ function GatherLite:Load()
 end
 
 function GatherLite:SendVersionCheck()
-    if IsInGuild() then
-        GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "GUILD")
+    if GatherLite.NewVersionExists or not Semver or not Semver.Parse or not Semver:Parse(_GatherLite.version) then
+        return
     end
 
-    local inInstance, instanceType = IsInInstance()
+    local payload = GatherLite:Serialize(_GatherLite.version)
+    local prefix = _GatherLite.name .. "Ver"
 
-    if instanceType == "pvp" then
-        GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "BATTLEGROUND")
-    else
-        if IsInRaid() then
-            GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "RAID")
-        elseif IsInGroup(LE_PARTY_CATEGORY_HOME) then
-            GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "PARTY")
-        end
+    if IsInGuild and IsInGuild() then
+        GatherLite:SendCommMessage(prefix, payload, "GUILD")
     end
 
-    GatherLite:SendCommMessage(_GatherLite.name .. "Ver", GatherLite:Serialize(_GatherLite.version), "YELL")
+    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+        GatherLite:SendCommMessage(prefix, payload, "INSTANCE_CHAT")
+    elseif IsInRaid and IsInRaid() then
+        GatherLite:SendCommMessage(prefix, payload, "RAID")
+    elseif IsInGroup and LE_PARTY_CATEGORY_HOME and IsInGroup(LE_PARTY_CATEGORY_HOME) then
+        GatherLite:SendCommMessage(prefix, payload, "PARTY")
+    end
 end
 
 function GatherLite:VersionCheck(event, msg, channel, sender)
@@ -1402,8 +1421,8 @@ function GatherLite:VersionCheck(event, msg, channel, sender)
 
     GatherLite:debug(_GatherLite.DEBUG_P2P, "Version check from", channel, sender, message)
 
-    local removeVersion = Semver:Parse(message);
-    if not removeVersion then
+    local remoteVersion = Semver:Parse(message);
+    if not remoteVersion then
         return
     end
 
@@ -1412,12 +1431,10 @@ function GatherLite:VersionCheck(event, msg, channel, sender)
         return
     end
 
-    if localVersion < removeVersion and not GatherLite.NewVersionExists then
+    if localVersion < remoteVersion and not GatherLite.NewVersionExists then
         GatherLite.NewVersionExists = true;
-        GatherLite:print("A new version of", _GatherLite.name, "has been detected, please visit curseforge.com to download the latest version, or use the twitch app to keep you addons updated")
+        GatherLite:print("A new version of", _GatherLite.name, "has been detected. Please visit curseforge.com to download the latest version.")
     end
-
-
 end
 
 function GatherLite:ShowSettings()

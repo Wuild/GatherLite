@@ -123,13 +123,13 @@ function Fishing:Refresh()
             frame.icon=frame:CreateTexture(nil,"ARTWORK"); frame.icon:SetAllPoints()
             frame:SetScript("OnEnter",function(p)
                 GameTooltip:SetOwner(p,"ANCHOR_RIGHT")
-                GameTooltip:SetText(#p.fish==1 and p.fish[1].name or "Fishing catches")
+                GameTooltip:SetText(#p.fish==1 and p.fish[1].name or GatherLite:translate("window.resource.fish_catches"))
                 local info=C_Map.GetMapInfo(p.mapID)
                 GameTooltip:AddLine(string.format("%s: %.1f, %.1f",info and info.name or "",p.u*100,p.v*100),1,1,1)
                 if #p.fish>1 then
                     for _,fish in ipairs(p.fish) do GameTooltip:AddLine(fish.name,1,1,1) end
                 end
-                GameTooltip:AddLine("Reported catches nearby, not guaranteed fish spawns.",.8,.8,.8,true)
+                GameTooltip:AddLine(GatherLite:translate("window.tooltip.reported_catch"),.8,.8,.8,true)
                 GameTooltip:Show()
             end)
             frame:SetScript("OnLeave",function() GameTooltip:Hide() end)

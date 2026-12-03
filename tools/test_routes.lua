@@ -902,7 +902,47 @@ do
     W:SetControllerTarget(W.tabs[1])
     input.scripts.OnGamePadButtonDown(input,"PAD1")
     assert(W.selectedTab==1 and W.frame:IsShown() and W.controllerNavigation:GetCurrentButton()==W.map)
+    assert(W.controllerNavigation.scroll==W.list,"map tab must default right-stick scroll to resource list")
     assert(W.controllerNavigation.scrollSpeed==0,"tab switch must stop held scrolling")
+
+    -- Better gamepad support: LT/RT & LB/RB tab switching, Back goes to parent map, resetSearch target, StaticPopup yield
+    input.scripts.OnGamePadButtonDown(input,"PADRTRIGGER")
+    assert(W.selectedTab==2 and W.controllerNavigation.scroll==W.settingsPanels[W.settingsCategory],
+        "RT must advance to Settings and bind category scroll")
+    input.scripts.OnGamePadButtonDown(input,"PADRSHOULDER")
+    assert(W.selectedTab==3,"RB on Settings must advance to What's New")
+    input.scripts.OnGamePadButtonDown(input,"PADLSHOULDER")
+    assert(W.selectedTab==2,"LB on What's New must return to Settings")
+    input.scripts.OnGamePadButtonDown(input,"PADLTRIGGER")
+    assert(W.selectedTab==1,"LT must return to World Map")
+
+    W.search:SetText("copper")
+    W:SetControllerTarget(W.search)
+    input.scripts.OnGamePadButtonDown(input,"PADDRIGHT")
+    input.scripts.OnGamePadButtonUp(input,"PADDRIGHT")
+    assert(W.controllerNavigation:GetCurrentButton()==W.resetSearch,"Right from search must focus clear button")
+    input.scripts.OnGamePadButtonDown(input,"PAD1")
+    assert(W.search:GetText()=="","confirm on resetSearch must clear query")
+
+    local oldMapInfo = C_Map.GetMapInfo
+    C_Map.GetMapInfo = function(id)
+        if id == 1429 then return { mapID = 1429, name = "Elwynn Forest", mapType = 3, parentMapID = 1415 } end
+        if id == 1415 then return { mapID = 1415, name = "Eastern Kingdoms", mapType = 2, parentMapID = 0 } end
+        return oldMapInfo(id)
+    end
+    W:SetMap(1429)
+    W:SetControllerTarget(W.map)
+    input.scripts.OnGamePadButtonDown(input,"PAD2")
+    assert(W.frame:IsShown() and W.mapID==1415,"Back on map focus must step up to parent map instead of closing window")
+    C_Map.GetMapInfo = oldMapInfo
+    W:SetMap(2)
+
+    local prevPopupVisible = StaticPopup_Visible
+    StaticPopup_Visible = function(which) return which == "GATHERLITE_CONFIRM_SETTING" end
+    assert(input.scripts.OnGamePadButtonDown(input,"PAD1") == true,
+        "GatherLite must yield gamepad buttons while a confirmation StaticPopup is open")
+    StaticPopup_Visible = prevPopupVisible
+
     W:ShowOnboarding(); assert(W.controllerNavigation:GetCurrentButton()==W.guide.next)
     assert(W.guide.info.text:find("Search by resource",1,true) and W.guide.info.text:find("Controller",1,true),"controller tip replaced feature explanation")
     input.scripts.OnGamePadButtonDown(input,"PAD2"); assert(not W.helpStep)
@@ -1840,6 +1880,10 @@ do
     sidebar.search:SetText("missing")
     sidebar.search:GetScript("OnTextChanged")()
     assert(sidebar.empty:IsShown() and sidebar.rowCount == 0)
+    assert(sidebar.searchClear:IsShown(), "sidebar clear button must appear when search has text")
+    sidebar.searchClear:GetScript("OnClick")()
+    assert(sidebar.search:GetText() == "" and not sidebar.searchClear:IsShown(),
+        "clicking sidebar clear button must reset query and hide itself")
     zoom = 1
     update()
     sidebar.search:SetText("")
@@ -1871,3 +1915,19 @@ do
     assert(focusClears == 1, "the independent update must clear search focus after the map closes")
 end
 print("World map sidebar passed: docking, global resources, bottom-left zone HUD, scoped routes and OpenMap alignment")
+
+-- UI/UX formatting and layout regressions
+do
+    assert(addon.UI.FormatSliderValue(150, 1) == "150", "integer slider must omit trailing .0")
+    assert(addon.UI.FormatSliderValue(0.15, 0.05) == "0.15", "0.05-step slider must preserve 2 decimals")
+    assert(addon.UI.FormatSliderValue(0.7, 0.1) == "0.7", "0.1-step slider must format with 1 decimal")
+
+    local prevHeight = W.routeSummary.GetStringHeight
+    W.routeSummary.GetStringHeight = function() return 48 end
+    W:SelectObject(addon.nodeDB[1])
+    W.zones = { 1, 2 }
+    W:RefreshRoute()
+    assert(W.routeCard:GetHeight() >= 230, "route card must expand for tall multi-line summaries")
+    W.routeSummary.GetStringHeight = prevHeight
+end
+print("UI layout and UX regressions passed: slider formatting, route card dynamic height and sidebar search clear")

@@ -187,7 +187,9 @@ class PackageTests(unittest.TestCase):
             self.assertFalse(any("/tools/" in p or "/.wowhead-cache/" in p for p in names))
             self.assertIn("GatherLite/scripts/libraries/Ace3-LICENSE.txt", names)
             self.assertIn("GatherLite/plugins/database/data/forever.lua", names)
-            self.assertIn("## Version: " + version, bundle.read("GatherLite/GatherLite.toc").decode())
+            toc = bundle.read("GatherLite/GatherLite.toc").decode()
+            self.assertIn("## Version: " + version, toc)
+            self.assertIn("## IconTexture: Interface\\Icons\\inv_misc_spyglass_02", toc)
 
 
 if __name__ == "__main__":
