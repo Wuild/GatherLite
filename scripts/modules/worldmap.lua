@@ -444,10 +444,19 @@ function source.UpdateZoneList(elapsed)
     hoveredZoneID, zoneListHeight = info.mapID, height
     if not zoneList then
         zoneList = CreateFrame("Frame", "GatherLiteZoneList", parent)
-        zoneList:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, -36)
+        -- Offset right of the world-map button column so the list never overlaps map controls.
+        zoneList:SetPoint("TOPLEFT", parent, "TOPLEFT", 44, -12)
         zoneList:EnableMouse(false)
         zoneList:SetFrameStrata(WorldMapFrame:GetFrameStrata())
         if parent.GetFrameLevel then zoneList:SetFrameLevel(parent:GetFrameLevel() + 10) end
+        if _GatherLite.UI then
+            _GatherLite.UI.Background(zoneList, .06, .045, .03, .92)
+            _GatherLite.UI.Border(zoneList)
+        elseif zoneList.CreateTexture then
+            local bg = zoneList:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            if bg.SetColorTexture then bg:SetColorTexture(.06, .045, .03, .92) end
+        end
         zoneList.title = zoneList:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         zoneList.title:SetPoint("TOPLEFT", 10, -10)
         zoneList.title:SetJustifyH("LEFT")

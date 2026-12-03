@@ -315,6 +315,17 @@ local function executeSetting(option)
     StaticPopup_Show("GATHERLITE_CONFIRM_SETTING", nil, nil, option.func)
 end
 
+local function formatSliderValue(value, step)
+    if step and step >= 1 then
+        return string.format("%d", math.floor(value + .5))
+    elseif step and step < .1 then
+        return string.format("%.2f", value)
+    end
+    return string.format("%.1f", value)
+end
+
+UI.FormatSliderValue = formatSliderValue
+
 function UI.SettingsGroup(parent, group, name)
     local scroll = settingsScroll(parent, name)
     local content, cursor, column, refresh = scroll.content, 0, 0, {}
@@ -355,41 +366,62 @@ function UI.SettingsGroup(parent, group, name)
                 if not object then flush() end
                 local description=value(option.desc)
                 if not description and help[key] then description=GatherLite:translate(help[key]) end
-                local height=not object and description and 46 or 30
                 local width=object and 296 or 904
                 local x=object and column*304 or 0
                 local row=CreateFrame("Frame",nil,content)
-                row:SetSize(width,height); row:SetPoint("TOPLEFT",x,-cursor)
+                row:SetPoint("TOPLEFT",x,-cursor)
                 local check=CreateFrame("CheckButton",nil,row,"CheckboxWithLabelTemplate")
                 check:SetSize(24,24); check:SetPoint("TOPLEFT",6,-3); check.Text:SetText("")
-                check:SetHitRectInsets(0,-(width-30),0,-(height-27))
                 local label=UI.InkText(row,value(option.name),"GameFontHighlight")
                 label:SetPoint("TOPLEFT",object and 57 or 36,-9)
                 label:SetWidth(width-(object and 64 or 44))
+                if object and label.SetWordWrap then label:SetWordWrap(false) end
                 label:SetTextColor(.20,.12,.055)
                 if object then
                     local icon=row:CreateTexture(nil,"ARTWORK")
                     icon:SetSize(18,18); icon:SetPoint("LEFT",35,0); icon:SetTexture(object.icon)
                 end
+                local height=30
                 if description and not object then
                     local hint=UI.InkText(row,description,"GameFontHighlightSmall")
                     hint:SetPoint("TOPLEFT",36,-28); hint:SetWidth(width-48)
+                    if hint.SetWordWrap then hint:SetWordWrap(true) end
                     hint:SetTextColor(.36,.25,.13)
+                    local hintHeight=(hint.GetStringHeight and hint:GetStringHeight()) or 14
+                    height=math.max(46,32+hintHeight)
                 end
-                if description and object then
-                    check:SetScript("OnEnter",function()
-                        GameTooltip:SetOwner(check,"ANCHOR_RIGHT")
-                        GameTooltip:SetText(value(option.name))
-                        GameTooltip:AddLine(description,1,1,1,true); GameTooltip:Show()
-                    end)
-                    check:SetScript("OnLeave",function() GameTooltip:Hide() end)
+                row:SetSize(width,height)
+                check:SetHitRectInsets(0,-(width-30),0,-(height-27))
+                if object then
+                    local tipText = description or UI.Requirement(object)
+                    if tipText and tipText ~= "" then
+                        check:SetScript("OnEnter",function()
+                            GameTooltip:SetOwner(check,"ANCHOR_RIGHT")
+                            GameTooltip:SetText(value(option.name))
+                            GameTooltip:AddLine(tipText,1,1,1,true); GameTooltip:Show()
+                        end)
+                        check:SetScript("OnLeave",function()
+                            if GameTooltip:IsOwned(check) then GameTooltip:Hide() end
+                        end)
+                    end
                 end
                 control(check,x,cursor)
                 check:SetScript("OnClick",function(self)
+                    if value(option.disabled) then
+                        self:SetChecked(option.get())
+                        return
+                    end
                     option.set(nil,self:GetChecked() and true or false)
                     if addon.Window then addon.Window:RefreshSettings() end
                 end)
-                refresh[#refresh+1]=function() check:SetChecked(option.get()) end
+                refresh[#refresh+1]=function()
+                    check:SetChecked(option.get())
+                    if option.disabled then
+                        local disabled = value(option.disabled) and true or false
+                        if check.SetEnabled then check:SetEnabled(not disabled) end
+                        if row.SetAlpha then row:SetAlpha(disabled and .48 or 1) end
+                    end
+                end
                 if object then
                     column=column+1
                     if column==3 then column=0; cursor=cursor+30 end
@@ -397,8 +429,24 @@ function UI.SettingsGroup(parent, group, name)
             elseif option.type=="execute" then
                 flush()
                 local button=UI.Button(content,value(option.name),240,function() executeSetting(option) end)
-                if option.disabled then
-                    refresh[#refresh+1]=function() button:SetEnabled(not value(option.disabled)) end
+                local swatch
+                if option.color then
+                    swatch=CreateFrame("Frame",nil,content)
+                    swatch:SetSize(22,22)
+                    swatch:SetPoint("LEFT",button,"RIGHT",10,0)
+                    swatch.fill=UI.Background(swatch,1,1,1,1)
+                    UI.Border(swatch)
+                end
+                if option.disabled or swatch then
+                    refresh[#refresh+1]=function()
+                        local disabled = option.disabled and (value(option.disabled) and true or false) or false
+                        if option.disabled then button:SetEnabled(not disabled) end
+                        if swatch then
+                            local c = value(option.color)
+                            if c then swatch.fill:SetColorTexture(c.r, c.g, c.b, 1) end
+                            if swatch.SetAlpha then swatch:SetAlpha(disabled and .45 or 1) end
+                        end
+                    end
                 end
                 button:SetPoint("TOPLEFT",8,-cursor)
                 control(button,0,cursor)
@@ -406,8 +454,12 @@ function UI.SettingsGroup(parent, group, name)
                 if description then
                     local hint=UI.InkText(content,description,"GameFontHighlightSmall")
                     hint:SetPoint("TOPLEFT",8,-cursor-30); hint:SetWidth(880)
+                    if hint.SetWordWrap then hint:SetWordWrap(true) end
+                    local hintHeight=(hint.GetStringHeight and hint:GetStringHeight()) or 26
+                    cursor=cursor+math.max(64,38+hintHeight)
+                else
+                    cursor=cursor+38
                 end
-                cursor=cursor+(description and 64 or 38)
             elseif option.type=="range" then
                 flush()
                 local label=UI.InkText(content,value(option.name),"GameFontHighlight")
@@ -419,12 +471,14 @@ function UI.SettingsGroup(parent, group, name)
                 slider.smartNavigationCanFocus=true
                 for _,child in ipairs({slider.Slider,slider.Back,slider.Forward}) do child.smartNavigationIgnored=true end
                 slider.OnSmartNavClick=function()
+                    if value(option.disabled) then return end
                     if addon.Window and addon.Window.BeginSliderEdit then addon.Window:BeginSliderEdit(slider) end
                 end
                 slider.OnSmartNavDeselect=function()
                     if addon.Window and addon.Window.editSlider==slider then addon.Window:EndSliderEdit() end
                 end
                 slider.AdjustBy=function(_,direction)
+                    if value(option.disabled) then return end
                     local current=option.get()
                     local steps=math.floor((current-option.min)/option.step+.5)+direction
                     local nextValue=math.max(option.min,math.min(option.max,option.min+steps*option.step))
@@ -432,17 +486,38 @@ function UI.SettingsGroup(parent, group, name)
                 end
                 local updating=false
                 slider:Init(option.get(),option.min,option.max,math.floor((option.max-option.min)/option.step+.5),{
-                    [MinimalSliderWithSteppersMixin.Label.Right]=function(v) return string.format("%.1f",v) end,
+                    [MinimalSliderWithSteppersMixin.Label.Right]=function(v) return formatSliderValue(v, option.step) end,
                 })
                 slider:RegisterCallback("OnValueChanged",function(_,v)
                     if updating then return end
                     option.set(nil,v); GatherLite:Trigger("settings:update")
                     label:SetText(value(option.name))
                 end,slider)
+                local description=value(option.desc)
+                local hint
+                if description then
+                    hint=UI.InkText(content,description,"GameFontHighlightSmall")
+                    hint:SetPoint("TOPLEFT",16,-cursor-60); hint:SetWidth(856)
+                    if hint.SetWordWrap then hint:SetWordWrap(true) end
+                    hint:SetTextColor(.36,.25,.13)
+                end
                 refresh[#refresh+1]=function()
                     updating=true; slider:SetValue(option.get()); label:SetText(value(option.name)); updating=false
+                    if option.disabled then
+                        local disabled = value(option.disabled) and true or false
+                        if slider.SetEnabled then slider:SetEnabled(not disabled) end
+                        local alpha = disabled and .48 or 1
+                        if slider.SetAlpha then slider:SetAlpha(alpha) end
+                        if label.SetAlpha then label:SetAlpha(alpha) end
+                        if hint and hint.SetAlpha then hint:SetAlpha(alpha) end
+                    end
                 end
-                cursor=cursor+65
+                if hint then
+                    local hintHeight=(hint.GetStringHeight and hint:GetStringHeight()) or 16
+                    cursor=cursor+math.max(82,66+hintHeight)
+                else
+                    cursor=cursor+65
+                end
             end
         end
         flush()
