@@ -532,6 +532,32 @@ for _,f in ipairs(frames) do
     if f.kind=="Line" and f.parent.parent==Minimap and f:IsVisible() then nearbyLines=nearbyLines+1 end
 end
 assert(nearbyLines>0,"minimap did not use the route for the player's current zone")
+do
+    local function lineColors(parent)
+        local colors = {}
+        for _, f in ipairs(frames) do
+            if f.kind == "Line" and f.parent.parent == parent and f:IsVisible() then colors[#colors + 1] = f.color end
+        end
+        return colors
+    end
+    for _, color in ipairs(lineColors(Minimap)) do
+        assert(color[1] == 1 and color[2] == .78 and color[3] == .12 and color[4] == 1, "minimap route must default to gold")
+    end
+    -- The player has not moved, so only the colour setting can trigger the update.
+    local settings = GatherLite.db.profile.minimap
+    settings.routeColor, settings.routeOpacity = { r = 1, g = 0, b = 1 }, .5
+    R:Draw(.1)
+    local recolored = lineColors(Minimap)
+    assert(#recolored > 0, "minimap route vanished after a colour change")
+    for _, color in ipairs(recolored) do
+        assert(color[1] == 1 and color[2] == 0 and color[3] == 1 and color[4] == .5, "minimap route ignored its colour settings")
+    end
+    for _, color in ipairs(lineColors(WorldMapFrame.ScrollContainer)) do
+        assert(color[1] == 1 and color[2] == .78 and color[3] == .12, "minimap route colour must not change the world map route")
+    end
+    settings.routeColor, settings.routeOpacity = nil, nil
+    R:Draw(.1)
+end
 playerMap=2
 rotation="1"; facing=math.pi/2; shape="SQUARE"; R:Draw(.1)
 WorldMapFrame.canvasScale=2

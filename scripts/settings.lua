@@ -671,6 +671,27 @@ _GatherLite.SettingsOptions = {
                         })
                     end,
                 },
+                routeColor = {
+                    name = function() return GatherLite:translate("settings.minimap.route_color") end,
+                    desc = function() return GatherLite:translate("settings.minimap.route_color.description") end,
+                    type = "execute", order = 5.1, width = "full",
+                    func = function()
+                        local picker = ColorPickerFrame
+                        if not picker or not picker.SetupColorPickerAndShow then return end
+                        local color = GatherLite.db.profile.minimap.routeColor
+                        local r, g, b = color.r, color.g, color.b
+                        local function setColor(red, green, blue)
+                            color.r, color.g, color.b = red, green, blue
+                        end
+                        picker:Hide()
+                        picker:SetFrameStrata("FULLSCREEN_DIALOG")
+                        picker:SetupColorPickerAndShow({
+                            r = r, g = g, b = b,
+                            swatchFunc = function() setColor(picker:GetColorRGB()) end,
+                            cancelFunc = function() setColor(r, g, b) end,
+                        })
+                    end,
+                },
                 tooltips = {
                     name = function() return GatherLite:translate("settings.minimap.tooltips") end,
                     type = "toggle", order = 5.5, width = "full",
@@ -836,6 +857,12 @@ _GatherLite.SettingsOptions = {
                                 refreshMinimapPinLayout()
                             end,
                             get = function() return GatherLite.db.profile.minimap.ringOpacity or 1 end,
+                        },
+                        routeOpacity = {
+                            name = function() return GatherLite:translate("settings.minimap.route_opacity") end,
+                            type = "range", min = 0.1, max = 1, step = 0.05, order = 6.6, width = "full",
+                            set = function(_, value) GatherLite.db.profile.minimap.routeOpacity = value end,
+                            get = function() return GatherLite.db.profile.minimap.routeOpacity or 1 end,
                         },
                         iconRange = {
                             name = function()
