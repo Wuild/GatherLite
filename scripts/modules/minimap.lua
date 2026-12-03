@@ -166,7 +166,7 @@ end
 
 local function ProfessionRank(nodeType)
     local skillLine = professionSkillLines[nodeType]
-    if not skillLine or not C_SkillInfo or not C_SkillInfo.GetSkillLineInfoByID then return nil end
+    if not skillLine then return nil end
     local now = GetTime()
     if now - professionRankTime > PROFESSION_REFRESH_SEC then
         wipe(professionRankCache)
@@ -176,8 +176,15 @@ local function ProfessionRank(nodeType)
     if cached ~= nil then
         return cached
     end
-    local info = C_SkillInfo.GetSkillLineInfoByID(skillLine)
-    local rank = info and info.rank or 0
+    local API = _GatherLite.API
+    local rank
+    if API and API.GetProfessionLevelByID then
+        rank = API.GetProfessionLevelByID(skillLine)
+    elseif C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+        local info = C_SkillInfo.GetSkillLineInfoByID(skillLine)
+        rank = info and ((info.rank or 0) + (info.modifier or 0)) or 0
+    end
+    if rank == nil then return nil end
     professionRankCache[nodeType] = rank
     return rank
 end

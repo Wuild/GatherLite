@@ -14,6 +14,15 @@ function API.GetSpellName(spell)
     return C_Spell.GetSpellName(spell)
 end
 
+function API.GetProfessionLevelByID(skillLineID)
+    if not skillLineID or not C_SkillInfo or not C_SkillInfo.GetSkillLineInfoByID then
+        return nil
+    end
+    local info = C_SkillInfo.GetSkillLineInfoByID(skillLineID)
+    if not info then return 0 end
+    return (info.rank or 0) + (info.modifier or 0)
+end
+
 function API.GetProfessionLevel(name)
     if API.IsSecret(name) or type(name) ~= "string" then
         return 0

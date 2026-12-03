@@ -191,11 +191,11 @@ function _frame:unload()
     self.clustered = nil
     self.onEdge = nil
 
-    if self.type == "minimap" and self.node.loaded then
+    if self.type == "minimap" and self.node and self.node.loaded then
         self.node.loaded = false
     end
 
-    if self.type == "worldmap" and self.node.loadedWorldmap then
+    if self.type == "worldmap" and self.node and self.node.loadedWorldmap then
         self.node.loadedWorldmap = false
     end
 
