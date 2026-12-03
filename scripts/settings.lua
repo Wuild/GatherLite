@@ -10,6 +10,24 @@ local function refreshMinimapPinLayout()
     end
 end
 
+local function openColorPicker(color, onChange)
+    local picker = ColorPickerFrame
+    if not picker or not picker.SetupColorPickerAndShow then return end
+    local r, g, b = color.r, color.g, color.b
+    local function setColor(red, green, blue)
+        color.r, color.g, color.b = red, green, blue
+        onChange()
+        if _GatherLite.Window then _GatherLite.Window:RefreshSettings() end
+    end
+    picker:Hide()
+    picker:SetFrameStrata("FULLSCREEN_DIALOG")
+    picker:SetupColorPickerAndShow({
+        r = r, g = g, b = b,
+        swatchFunc = function() setColor(picker:GetColorRGB()) end,
+        cancelFunc = function() setColor(r, g, b) end,
+    })
+end
+
 local function mapTrackingOptions(target)
     local group = {
         type = "group", name = GatherLite:translate("tracking"),
@@ -98,22 +116,9 @@ local function hudSettings(profile, title, module, order, circular)
             color = function() return options().backgroundColor end,
             type = "execute", order = 7, width = "full",
             func = function()
-                local picker = ColorPickerFrame
-                if not picker or not picker.SetupColorPickerAndShow then return end
-                local color = options().backgroundColor
-                local r, g, b = color.r, color.g, color.b
-                local function setColor(red, green, blue)
-                    color.r, color.g, color.b = red, green, blue
+                openColorPicker(options().backgroundColor, function()
                     GatherLite.modules[module]:UpdateAppearance()
-                    if _GatherLite.Window then _GatherLite.Window:RefreshSettings() end
-                end
-                picker:Hide()
-                picker:SetFrameStrata("FULLSCREEN_DIALOG")
-                picker:SetupColorPickerAndShow({
-                    r = r, g = g, b = b,
-                    swatchFunc = function() setColor(picker:GetColorRGB()) end,
-                    cancelFunc = function() setColor(r, g, b) end,
-                })
+                end)
             end,
         }
     end
@@ -169,166 +174,63 @@ local tracking = {
             return filter and filter.hideGreyNodes == true or false
         end,
     },
-    header = {
-        name = function()
-            return GatherLite:translate("mining");
-        end,
+}
+
+local function checkAllIgnored(nodeType)
+    for _, object in ipairs(_GatherLite.nodeDB) do
+        if object.type == nodeType and GatherLite:IsIgnored(object.id[1]) then
+            return true
+        end
+    end
+    return false
+end
+
+local function addTrackingSection(headerKey, headerLabel, toggleKey, toggleLabel, nodeType, baseOrder)
+    tracking[headerKey] = {
+        name = function() return GatherLite:translate(headerLabel) end,
         type = "header",
-        order = 0,
+        order = baseOrder,
     }
-}
-
-local function checkAllIgnored(type)
-    local ignored = false
-    for index, object in pairs(_GatherLite.nodeDB) do
-        if object.type == type and GatherLite:IsIgnored(object.id[1]) then
-            ignored = true
-        end
-    end
-    return ignored
-end
-
-tracking["toggleOres"] = {
-    name = function()
-        return GatherLite:translate("settings.tracking.toggle_all_ores");
-    end,
-    type = "toggle",
-    width = "full",
-    order = 0,
-    set = function(info, val)
-
-        local ignored = checkAllIgnored("ore")
-
-        for index, object in pairs(_GatherLite.nodeDB) do
-            if object.type == "ore" then
-                GatherLite:SetIgnored(object, not ignored)
+    tracking[toggleKey] = {
+        name = function() return GatherLite:translate(toggleLabel) end,
+        type = "toggle",
+        width = "full",
+        order = baseOrder + 1,
+        set = function()
+            local ignored = checkAllIgnored(nodeType)
+            for _, object in ipairs(_GatherLite.nodeDB) do
+                if object.type == nodeType then
+                    GatherLite:SetIgnored(object, not ignored)
+                end
             end
+            GatherLite:Trigger("settings:update")
+        end,
+        get = function()
+            return not checkAllIgnored(nodeType)
+        end,
+    }
+    for index, object in ipairs(_GatherLite.nodeDB) do
+        if object.type == nodeType then
+            local nodeObject = object
+            tracking["node_" .. index] = {
+                name = function() return GatherLite:translate("node." .. nodeObject.name) end,
+                type = "toggle",
+                order = baseOrder + 2,
+                set = function()
+                    GatherLite:SetIgnored(nodeObject, not GatherLite:IsIgnored(nodeObject.id[1]))
+                    GatherLite:Trigger("settings:update")
+                end,
+                get = function()
+                    return not GatherLite:IsIgnored(nodeObject.id[1])
+                end,
+            }
         end
-        GatherLite:Trigger("settings:update")
-    end,
-    get = function(info)
-        return not checkAllIgnored("ore")
-    end
-}
-
-for index, object in pairs(_GatherLite.nodeDB) do
-    if object.type == "ore" then
-        tracking["node_" .. index] = {
-            name = function()
-                return GatherLite:translate("node." .. object.name);
-            end,
-            type = "toggle",
-            order = 2,
-            set = function(info, val)
-                GatherLite:SetIgnored(object, not GatherLite:IsIgnored(object.id[1]))
-                GatherLite:Trigger("settings:update")
-            end,
-            get = function(info)
-                return not GatherLite:IsIgnored(object.id[1])
-            end
-        }
     end
 end
 
-tracking["header2"] = {
-    name = function()
-        return GatherLite:translate("herbalism");
-    end,
-    type = "header",
-    order = 3,
-}
-
-tracking["toggleHerbs"] = {
-    name = function()
-        return GatherLite:translate("settings.tracking.toggle_all_herbs");
-    end,
-    type = "toggle",
-    width = "full",
-    order = 4,
-    set = function(info, val)
-
-        local ignored = checkAllIgnored("herb")
-
-        for index, object in pairs(_GatherLite.nodeDB) do
-            if object.type == "herb" then
-                GatherLite:SetIgnored(object, not ignored)
-            end
-        end
-        GatherLite:Trigger("settings:update")
-    end,
-    get = function(info)
-        return not checkAllIgnored("herb")
-    end
-}
-
-for index, object in pairs(_GatherLite.nodeDB) do
-    if object.type == "herb" then
-        tracking["node_" .. index] = {
-            name = function()
-                return GatherLite:translate("node." .. object.name);
-            end,
-            type = "toggle",
-            order = 5,
-            set = function(info, val)
-                GatherLite:SetIgnored(object, not GatherLite:IsIgnored(object.id[1]))
-                GatherLite:Trigger("settings:update")
-            end,
-            get = function(info)
-                return not GatherLite:IsIgnored(object.id[1])
-            end
-        }
-    end
-end
-
-tracking["header3"] = {
-    name = function()
-        return GatherLite:translate("containers");
-    end,
-    type = "header",
-    order = 6,
-}
-
-tracking["toggleContainers"] = {
-    name = function()
-        return GatherLite:translate("settings.tracking.toggle_all_containers");
-    end,
-    type = "toggle",
-    width = "full",
-    order = 7,
-    set = function(info, val)
-
-        local ignored = checkAllIgnored("container")
-
-        for index, object in pairs(_GatherLite.nodeDB) do
-            if object.type == "container" then
-                GatherLite:SetIgnored(object, not ignored)
-            end
-        end
-        GatherLite:Trigger("settings:update")
-    end,
-    get = function(info)
-        return not checkAllIgnored("container")
-    end
-}
-
-for index, object in pairs(_GatherLite.nodeDB) do
-    if object.type == "container" then
-        tracking["node_" .. index] = {
-            name = function()
-                return GatherLite:translate("node." .. object.name);
-            end,
-            type = "toggle",
-            order = 8,
-            set = function(info, val)
-                GatherLite:SetIgnored(object, not GatherLite:IsIgnored(object.id[1]))
-                GatherLite:Trigger("settings:update")
-            end,
-            get = function(info)
-                return not GatherLite:IsIgnored(object.id[1])
-            end
-        }
-    end
-end
+addTrackingSection("header", "mining", "toggleOres", "settings.tracking.toggle_all_ores", "ore", 0)
+addTrackingSection("header2", "herbalism", "toggleHerbs", "settings.tracking.toggle_all_herbs", "herb", 3)
+addTrackingSection("header3", "containers", "toggleContainers", "settings.tracking.toggle_all_containers", "container", 6)
 
 _GatherLite.SettingsOptions = {
     type = "group",
@@ -653,22 +555,7 @@ _GatherLite.SettingsOptions = {
                     end,
                     type = "execute", order = 4.9, width = "full",
                     func = function()
-                        local picker = ColorPickerFrame
-                        if not picker or not picker.SetupColorPickerAndShow then return end
-                        local color = GatherLite.db.profile.minimap.ringColor
-                        local r, g, b = color.r, color.g, color.b
-                        local function setColor(red, green, blue)
-                            color.r, color.g, color.b = red, green, blue
-                            refreshMinimapPinLayout()
-                            if _GatherLite.Window then _GatherLite.Window:RefreshSettings() end
-                        end
-                        picker:Hide()
-                        picker:SetFrameStrata("FULLSCREEN_DIALOG")
-                        picker:SetupColorPickerAndShow({
-                            r = r, g = g, b = b,
-                            swatchFunc = function() setColor(picker:GetColorRGB()) end,
-                            cancelFunc = function() setColor(r, g, b) end,
-                        })
+                        openColorPicker(GatherLite.db.profile.minimap.ringColor, refreshMinimapPinLayout)
                     end,
                 },
                 tooltips = {
@@ -771,12 +658,7 @@ _GatherLite.SettingsOptions = {
                             width = "full",
                             set = function(info, val)
                                 GatherLite.db.profile.minimap.size = val;
-                                local applyLayout = GatherLite.modules.Minimap and GatherLite.modules.Minimap.ApplyLayout
-                                for i, frame in ipairs(GFrame.allFrames) do
-                                    if frame.type == "minimap" then
-                                        if applyLayout then applyLayout(frame) else frame:SetSize(val, val) end
-                                    end
-                                end
+                                refreshMinimapPinLayout()
                             end,
                             get = function(info)
                                 return GatherLite.db.profile.minimap.size
@@ -795,11 +677,7 @@ _GatherLite.SettingsOptions = {
                             width = "full",
                             set = function(info, val)
                                 GatherLite.db.profile.minimap.ringSize = val;
-                                local applyLayout = GatherLite.modules.Minimap and GatherLite.modules.Minimap.ApplyLayout
-                                if not applyLayout then return end
-                                for i, frame in ipairs(GFrame.allFrames) do
-                                    if frame.type == "minimap" then applyLayout(frame) end
-                                end
+                                refreshMinimapPinLayout()
                             end,
                             get = function(info)
                                 return GatherLite.db.profile.minimap.ringSize or 18
@@ -1038,7 +916,9 @@ function GatherLite:RegisterSettingsLauncher()
                 width = "full",
                 func = function()
                     local window = _GatherLite.Window
-                    if window and window:ShowSettings() and SettingsPanel then HideUIPanel(SettingsPanel) end
+                    if window and window:ShowSettings() and SettingsPanel and not (InCombatLockdown and InCombatLockdown()) then
+                        HideUIPanel(SettingsPanel)
+                    end
                 end,
             },
         },

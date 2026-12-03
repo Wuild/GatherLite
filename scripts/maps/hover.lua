@@ -84,9 +84,16 @@ function Hover:Register(pin,world)
     if not self.hooked then
         self.hooked=true
         local elapsedTotal=0
-        WorldMapFrame:HookScript("OnUpdate",function(_,elapsed)
+        local function onUpdate(_,elapsed)
             elapsedTotal=elapsedTotal+elapsed
             if elapsedTotal>=.05 then elapsedTotal=0; self:Update() end
-        end)
+        end
+        if CreateFrame then
+            -- Use an addon-owned update frame so we never attach scripts to WorldMapFrame.
+            self.driver=CreateFrame("Frame")
+            self.driver:SetScript("OnUpdate",onUpdate)
+        else
+            WorldMapFrame:HookScript("OnUpdate",onUpdate)
+        end
     end
 end

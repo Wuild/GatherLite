@@ -54,27 +54,7 @@ GatherLite.modules[SourceName] = {}
 local source = GatherLite.modules[SourceName]
 
 local MinimapFilter = function(node)
-    if not GatherLite.db.profile.minimap.enabled then
-        return false
-    end
-
-    -- check if this map target is tracking the type of node
-    if not GatherLite:GetNodeTracking("minimap", node.type) then
-        return false
-    end
-
-    -- check if were using the predefined database
-    if node.predefined then
-        if not GatherLite.db.global.usePredefined then
-            return false
-        end
-    end
-
-    -- check if the node type is should be ignored.
-    if GatherLite:IsIgnored(node.object) or GatherLite:IsFilteredBySkill(node.object) then
-        return false
-    end
-    return true;
+    return GatherLite:IsNodeVisible("minimap", node)
 end
 
 local function HideNearbyNode(distance)

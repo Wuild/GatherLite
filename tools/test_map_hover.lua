@@ -8,6 +8,11 @@ WorldMapFrame={scripts={},visible=true,currentPoIPins={},ScrollContainer={GetGam
 function WorldMapFrame:IsVisible() return self.visible end
 function WorldMapFrame:IsMapFocused() return focused end
 function WorldMapFrame:HookScript(event,fn) self.scripts[event]=fn end
+function CreateFrame()
+    local f={scripts={}}
+    function f:SetScript(event,fn) self.scripts[event]=fn end
+    return f
+end
 GameTooltip={}
 function GameTooltip:IsOwned(pin) return self.owner==pin end
 local entered,left=0,0
@@ -44,6 +49,7 @@ WorldMapFrame.currentPoIPins={}; H:Update(); assert(H.current==a)
 a.type="minimap"; H:Update(); assert(not H.current,"recycled minimap pin got world-map hover")
 a.type="worldmap"; H:Update()
 assert(not WorldMapFrame.scripts.OnHide,"world map OnHide hook can taint protected controller cleanup")
+assert(not WorldMapFrame.scripts.OnUpdate,"world map OnUpdate hook can taint protected map execution")
 WorldMapFrame.visible=false; H:Update(); assert(not H.current)
 WorldMapFrame.visible=true
 H:Register(a,false); H:Update(); assert(not H.current)
@@ -83,7 +89,7 @@ for _,missing in ipairs({{},false}) do
     x,y=50,50; H:Update(); assert(H.current==a)
     local worldLeft=left
     InputUtil=missing or nil
-    WorldMapFrame.scripts.OnUpdate(nil,.05)
+    H.driver.scripts.OnUpdate(nil,.05)
     assert(not H.current and not GameTooltip.owner and left==worldLeft+1,
         "missing gamepad API must clear world-map hover")
     InputUtil=inputUtil
