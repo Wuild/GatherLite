@@ -208,6 +208,27 @@ end
 local reminderEvents = { MINIMAP_UPDATE_TRACKING = true, PLAYER_DEAD = true, PLAYER_ALIVE = true, PLAYER_UNGHOST = true,
     PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for event in pairs(reminderEvents) do events:RegisterEvent(event) end
+local lastSkillRanks = {}
+
+local function refreshSkillFilter()
+    local char = GatherLite.db and GatherLite.db.char
+    local filter = char and char.skillFilter
+    if not filter or (not filter.hideAboveSkill and not filter.hideGreyNodes) then return end
+    if not C_SkillInfo or not C_SkillInfo.GetSkillLineInfoByID then return end
+    local changed = false
+    for _, id in ipairs({ 186, 182 }) do
+        local info = C_SkillInfo.GetSkillLineInfoByID(id)
+        local rank = info and ((info.rank or 0) + (info.modifier or 0)) or 0
+        if lastSkillRanks[id] ~= rank then
+            lastSkillRanks[id] = rank
+            changed = true
+        end
+    end
+    if changed then
+        GatherLite:Trigger("settings:update")
+    end
+end
+
 local pending
 events:SetScript("OnEvent",function(_,event,initialLogin,reloadingUI)
     if reminderEvents[event] then
@@ -223,6 +244,7 @@ events:SetScript("OnEvent",function(_,event,initialLogin,reloadingUI)
     C_Timer.After(.2,function()
         pending=nil
         updateProfessionFilters()
+        refreshSkillFilter()
         updateReminder()
     end)
 end)

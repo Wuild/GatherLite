@@ -1143,6 +1143,39 @@ function GatherLite:IsIgnored(objectID)
     return GatherLite.db.char.ignore[objectID] or false
 end
 
+local skillFilterProfessions = { ore = "mining", herb = "herbalism" }
+local skillFilterSkillLines = { ore = 186, herb = 182 }
+
+function GatherLite:IsFilteredBySkill(objectID)
+    local char = self.db and self.db.char
+    local filter = char and char.skillFilter
+    if not filter or (not filter.hideAboveSkill and not filter.hideGreyNodes) then
+        return false
+    end
+    local object = self:GetNodeObject(objectID)
+    local levels = object and object.levels
+    if not levels or not levels[1] then
+        return false
+    end
+    local skillLine = skillFilterSkillLines[object.type]
+    local rank
+    if skillLine and C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+        local info = C_SkillInfo.GetSkillLineInfoByID(skillLine)
+        rank = info and ((info.rank or 0) + (info.modifier or 0)) or 0
+    else
+        local profKey = skillFilterProfessions[object.type]
+        if not profKey then return false end
+        rank = self:GetProfessionLevel(self:translate(profKey))
+    end
+    if filter.hideAboveSkill and rank < levels[1] then
+        return true
+    end
+    if filter.hideGreyNodes and levels[4] and rank >= levels[4] then
+        return true
+    end
+    return false
+end
+
 function GatherLite:SetIgnored(object, value)
     for i, id in pairs(object.id) do
         GatherLite.db.char.ignore[id] = value

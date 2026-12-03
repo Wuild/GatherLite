@@ -1144,6 +1144,45 @@ do
 end
 print("Label and performance checks passed: showLabels, cluster labels, skill colours, edge hiding and stationary skip")
 
+-- Skill-level node filtering (#200)
+do
+    local miningRank, miningMod = 95, 5 -- effective 100
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == 186 then return { name = "Mining", rank = miningRank, modifier = miningMod } end
+            if id == 182 then return { name = "Herbalism", rank = 50, modifier = 0 } end
+        end,
+    }
+    local trackArgs = addon.SettingsOptions.args.tracking.args
+    -- Copper {1, 25, 50, 100} -> grey at 100; Tin {65, 90, 115, 165} -> yellow; Iron {125, 150, 175, 225} -> red
+    -- Cold Iron {125} -> single-level node; Battered Chest (106319) -> container (no levels)
+    assert(not GatherLite:IsFilteredBySkill(1731) and not GatherLite:IsFilteredBySkill(1735),
+        "skill filter defaults to off")
+
+    trackArgs.hideAboveSkill.set(nil, true)
+    assert(GatherLite:IsFilteredBySkill(1735) == true, "red ore hidden when hideAboveSkill is on")
+    assert(GatherLite:IsFilteredBySkill(439558) == true, "single-level ore above skill hidden")
+    assert(GatherLite:IsFilteredBySkill(1732) == false, "gatherable Tin Vein remains visible")
+    assert(GatherLite:IsFilteredBySkill(1731) == false, "grey Copper Vein still visible when hideGreyNodes is off")
+    assert(GatherLite:IsFilteredBySkill(106319) == false, "containers without skill levels are never filtered")
+
+    trackArgs.hideGreyNodes.set(nil, true)
+    assert(GatherLite:IsFilteredBySkill(1731) == true, "grey Copper Vein hidden at effective skill 100 (95 + 5 modifier)")
+    assert(GatherLite:IsFilteredBySkill(1732) == false, "yellow Tin Vein stays visible for leveling")
+    assert(GatherLite:IsFilteredBySkill(1735) == true, "red Iron Deposit stays hidden")
+    assert(not GatherLite:IsIgnored(1731) and not GatherLite:IsIgnored(1735),
+        "skill filter must not mutate manual per-resource ignore checkboxes")
+
+    miningRank = 130 -- effective 135
+    assert(GatherLite:IsFilteredBySkill(1735) == false, "Iron Deposit becomes visible once skill reaches 125")
+    assert(GatherLite:IsFilteredBySkill(439558) == false, "single-level Cold Iron is not falsely marked grey")
+
+    trackArgs.hideAboveSkill.set(nil, false)
+    trackArgs.hideGreyNodes.set(nil, false)
+    C_SkillInfo = nil
+end
+print("Skill-level node filtering passed: hideAboveSkill, hideGreyNodes, modifier bonus and non-destructive ignore state")
+
 -- Exercise the bundled renderer as well as the mock registry used above.
 do
     local hasPosition = true

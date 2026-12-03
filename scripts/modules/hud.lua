@@ -40,7 +40,9 @@ local function createHUD(profileKey, frameName, circular)
             if GatherLite:GetNodeTracking(target, kind) then
                 local nodes = GatherLite:GetNearbyZoneNodes(kind, mapID, instance, x, y, range)
                 for _, node in ipairs(nodes) do
-                    if (not node.predefined or GatherLite.db.global.usePredefined) and not GatherLite:IsIgnored(node.object) then
+                    if (not node.predefined or GatherLite.db.global.usePredefined)
+                        and not GatherLite:IsIgnored(node.object)
+                        and not (GatherLite.IsFilteredBySkill and GatherLite:IsFilteredBySkill(node.object)) then
                         if not node.worldX or not node.worldY then GatherLite:EnsureNodeWorld(node) end
                         if node.instance == instance and node.worldX and node.worldY
                             and (node.worldX - worldX)^2 + (node.worldY - worldY)^2 <= limit then
