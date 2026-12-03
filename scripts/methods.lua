@@ -67,6 +67,112 @@ local spellIDs = {
     [1804] = "containers", -- Pick Lock: record outdoor training chests on success.
 };
 
+local objectTypeCategories = {
+    ore = "mining",
+    herb = "herbalism",
+    container = "containers",
+}
+
+local HOVER_NODE_WINDOW = 2.0
+local hoveredWorldNode = {}
+
+function _GatherLite.StripTooltipText(text)
+    local plain = text:gsub("|A.-|a", ""):gsub("|T.-|t", "")
+        :gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
+    return plain:match("^%s*(.-)%s*$")
+end
+
+function GatherLite:RememberHoveredWorldNode(nodeID, object)
+    if not nodeID or not object then return end
+    hoveredWorldNode.nodeID = nodeID
+    hoveredWorldNode.object = object
+    hoveredWorldNode.time = GetTime and GetTime() or 0
+end
+
+local formatPatternCache = {}
+
+-- Convert a client GlobalString (including positional %1$s / %2$d forms) into a Lua pattern.
+local function compileSkillErrorPattern(fmt)
+    local cached = formatPatternCache[fmt]
+    if cached then return cached end
+    local captures = {}
+    local tokenized = fmt:gsub("%%(%d*%$?)([sd])", function(_, kind)
+        captures[#captures + 1] = kind
+        return kind == "s" and "\1S\1" or "\1D\1"
+    end)
+    local escaped = tokenized:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    local pattern = "^" .. escaped:gsub("\1S\1", "(.+)"):gsub("\1D\1", "(%%d+)") .. "$"
+    local profIdx, levelIdx
+    for i = 1, #captures do
+        if captures[i] == "s" and not profIdx then
+            profIdx = i
+        elseif captures[i] == "d" and not levelIdx then
+            levelIdx = i
+        end
+    end
+    cached = { pattern = pattern, profIdx = profIdx, levelIdx = levelIdx }
+    formatPatternCache[fmt] = cached
+    return cached
+end
+
+local function matchSkillError(message, fmt)
+    if type(fmt) ~= "string" or fmt == "" then return nil end
+    local spec = compileSkillErrorPattern(fmt)
+    if not spec.profIdx then return nil end
+    local c1, c2 = message:match(spec.pattern)
+    if not c1 then return nil end
+    local values = { c1, c2 }
+    local profession = values[spec.profIdx]
+    local level = spec.levelIdx and tonumber(values[spec.levelIdx]) or nil
+    return profession, level
+end
+
+local function parseSkillLockError(message)
+    local profession, level = matchSkillError(message, ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI or "Requires %s (%d)")
+    if profession then return profession, level end
+    return matchSkillError(message, ERR_USE_LOCKED_WITH_SPELL_S or "Requires %s")
+end
+
+local function expectedProfessionNames(objectType)
+    if objectType == "ore" then
+        return GatherLite:translate("mining"), API.GetSpellName(2575)
+    elseif objectType == "herb" then
+        return GatherLite:translate("herbalism"), API.GetSpellName(2366)
+    elseif objectType == "container" then
+        return GatherLite:translate("window.resource.lockpicking"), API.GetSpellName(1804)
+    end
+end
+
+local function resolveHoveredWorldNode(mapID)
+    if GameTooltip and (not GameTooltip.IsForbidden or not GameTooltip:IsForbidden())
+        and (not GameTooltip.IsShown or GameTooltip:IsShown()) then
+        local owner = GameTooltip.GetOwner and GameTooltip:GetOwner()
+        if not API.IsSecret(owner) and (owner == WorldFrame or owner == UIParent) then
+            local title = (GameTooltip.GetLeftLine and GameTooltip:GetLeftLine(1)) or _G["GameTooltipTextLeft1"]
+            local raw = title and title:GetText()
+            if not API.IsSecret(raw) and type(raw) == "string" then
+                local id = GatherLite:findNodeType(_GatherLite.StripTooltipText(raw), mapID)
+                local obj = id and GatherLite:GetNodeObject(id)
+                if obj then return id, obj end
+            end
+        end
+    end
+    if UnitName then
+        local soft = UnitName("softinteract")
+        if not API.IsSecret(soft) and type(soft) == "string" then
+            local id = GatherLite:findNodeType(_GatherLite.StripTooltipText(soft), mapID)
+            local obj = id and GatherLite:GetNodeObject(id)
+            if obj then return id, obj end
+        end
+    end
+    if hoveredWorldNode.nodeID and hoveredWorldNode.object then
+        local now = GetTime and GetTime() or 0
+        if now - (hoveredWorldNode.time or 0) <= HOVER_NODE_WINDOW then
+            return hoveredWorldNode.nodeID, hoveredWorldNode.object
+        end
+    end
+end
+
 
 local function ucfirst(str)
     return (str:gsub("^%l", string.upper))
@@ -799,6 +905,36 @@ function GatherLite:EventHandler(event, ...)
             C_Timer.After(3, function() _GatherLite.Window:ShowFirstLogin() end)
         end
 
+    elseif event == "UI_ERROR_MESSAGE" then
+        if IsInInstance() then return end
+        local a, b = ...
+        local message
+        if b ~= nil then
+            if API.IsSecret(b) then return end
+            message = b
+        else
+            if API.IsSecret(a) then return end
+            message = a
+        end
+        if type(message) ~= "string" then return end
+        local profession, requiredSkill = parseSkillLockError(message)
+        if not profession then return end
+        local x, y, mapID = HBD:GetPlayerZonePosition()
+        if not x or not y or not mapID then return end
+        local nodeID, object = resolveHoveredWorldNode(mapID)
+        if not nodeID or not object then return end
+        local category = objectTypeCategories[object.type]
+        if not category then return end
+        local expected1, expected2 = expectedProfessionNames(object.type)
+        local normalized = normalizeNodeName(profession)
+        local profMatches = (expected1 and normalized == normalizeNodeName(expected1))
+            or (expected2 and normalized == normalizeNodeName(expected2))
+        if not profMatches then return end
+        if requiredSkill and object.levels and object.levels[1] and requiredSkill ~= object.levels[1] then
+            return
+        end
+        GatherLite:RegisterNode(category, nodeID, mapID, x, y)
+        hoveredWorldNode.nodeID, hoveredWorldNode.object, hoveredWorldNode.time = nil, nil, nil
     elseif event == "LOOT_OPENED" then
         if (tracker.spellID and tracker.ended and GetTime() - tracker.ended < 1) then
             if not IsInInstance() then
