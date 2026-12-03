@@ -215,7 +215,9 @@ function OpenMap:Refill(bounds, options, keepExisting)
                 and (not node.predefined or GatherLite.db.global.usePredefined) then
                 local object = objects[node.object]
                 if object == nil then
-                    object = not GatherLite:IsIgnored(node.object) and GatherLite:GetNodeObject(node.object)
+                    object = not GatherLite:IsIgnored(node.object)
+                        and not (GatherLite.IsFilteredBySkill and GatherLite:IsFilteredBySkill(node.object))
+                        and GatherLite:GetNodeObject(node.object)
                     object = object and object.icon and object or false
                     objects[node.object] = object
                 end

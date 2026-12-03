@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: GatherLite
 ## Notes: Gathering history for World of Warcraft: Forever
+## IconTexture: Interface\Icons\inv_misc_spyglass_02
 ## Author: Wuild
 ## X-License: GPL-3.0-or-later distribution; includes MIT-licensed original code
 ## Version: @project-version@

@@ -134,6 +134,7 @@ end
 function Sidebar:RefreshList()
     local query = (self.search:GetText() or ""):lower()
     self.searchHint:SetShown(query == "")
+    if self.searchClear then self.searchClear:SetShown(query ~= "") end
     local objects = UI.ResourceList(query, self.resourceCategory)
     for i, object in ipairs(objects) do
         local row = self.rows[i]
@@ -397,7 +398,7 @@ function Sidebar.setup()
     self.search = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
     self.search:SetHeight(22)
     self.search:SetPoint("TOPLEFT", 15, -10)
-    self.search:SetPoint("TOPRIGHT", -13, -10)
+    self.search:SetPoint("TOPRIGHT", -34, -10)
     self.search:SetAutoFocus(false)
     self.search:SetMaxLetters(80)
     self.search:SetScript("OnEscapePressed", function(edit) edit:ClearFocus() end)
@@ -409,6 +410,14 @@ function Sidebar.setup()
         self:RefreshList()
         self:RefreshActions()
     end
+    self.searchClear = UI.Button(panel, "x", 22, function()
+        self.search:SetText("")
+        self.search:ClearFocus()
+        refreshFilters()
+    end)
+    self.searchClear:SetHeight(22)
+    self.searchClear:SetPoint("TOPRIGHT", -8, -10)
+    self.searchClear:Hide()
     self.resourceCategory = "all"
     self.categoryBar, self.categoryButtons = UI.ResourceCategories(panel, WIDTH - 2 * CATEGORY_PADDING, 32, 6, function(key)
         self.resourceCategory = key
