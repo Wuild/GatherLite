@@ -771,6 +771,26 @@ do
     focus = false
     source.UpdateZoneList(0.2)
     assert(not GatherLiteZoneList:IsShown(), "tooltip hid pin or menu hover")
+    -- Gamepad continent cursor must also drive GatherLiteZoneList even when mouse focus is false.
+    local oldInputUtil = InputUtil
+    local oldMapFocused, oldScroll, oldGetCanvas = WorldMapFrame.IsMapFocused, WorldMapFrame.ScrollContainer, WorldMapFrame.GetCanvas
+    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    WorldMapFrame.IsMapFocused = function() return true end
+    local mockCanvas = {
+        GetLeft = function() return 100 end, GetTop = function() return 600 end,
+        GetWidth = function() return 800 end, GetHeight = function() return 500 end,
+        GetEffectiveScale = function() return 1 end,
+    }
+    WorldMapFrame.GetCanvas = function() return mockCanvas end
+    WorldMapFrame.ScrollContainer = {
+        GetGamepadCursorPosition = function() return 500, 350 end,
+        GetEffectiveScale = function() return 1 end,
+    }
+    source.UpdateZoneList(0.2)
+    assert(GatherLiteZoneList:IsShown() and GatherLiteZoneList.title.text == "Elwynn Forest",
+        "gamepad cursor on continent map must display zone resource list")
+    InputUtil = oldInputUtil
+    WorldMapFrame.IsMapFocused, WorldMapFrame.ScrollContainer, WorldMapFrame.GetCanvas = oldMapFocused, oldScroll, oldGetCanvas
     focus = true
     zone = nil
     source.UpdateZoneList(0.2)

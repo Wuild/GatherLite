@@ -84,14 +84,16 @@ function UI.HeaderBackground(parent)
     return texture
 end
 
-function UI.Border(parent)
+function UI.Border(parent, r, g, b, a, thickness)
+    r, g, b, a = r or .42, g or .32, b or .18, a or .65
+    thickness = thickness or 1
     for _, edge in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local line = parent:CreateTexture(nil, "BORDER")
-        line:SetColorTexture(.42, .32, .18, .65)
+        line:SetColorTexture(r, g, b, a)
         if edge == "TOP" or edge == "BOTTOM" then
-            line:SetPoint(edge .. "LEFT"); line:SetPoint(edge .. "RIGHT"); line:SetHeight(1)
+            line:SetPoint(edge .. "LEFT"); line:SetPoint(edge .. "RIGHT"); line:SetHeight(thickness)
         else
-            line:SetPoint("TOP" .. edge); line:SetPoint("BOTTOM" .. edge); line:SetWidth(1)
+            line:SetPoint("TOP" .. edge); line:SetPoint("BOTTOM" .. edge); line:SetWidth(thickness)
         end
     end
 end
