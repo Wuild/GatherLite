@@ -19,11 +19,28 @@ local function hide(frame)
     end
 end
 
+-- Default route colour. An overlay may set its own through Routes:SetLineColor.
+local ROUTE_COLOR = { 1, .78, .12, 1 }
+
+function Routes:SetLineColor(frame, r, g, b, a)
+    local color = frame.lineColor
+    if color and color[1] == r and color[2] == g and color[3] == b and color[4] == a then return end
+    frame.lineColor = { r, g, b, a }
+    for _, line in ipairs(frame.lines) do line:SetColorTexture(r, g, b, a) end
+end
+
+local function minimapRouteColor()
+    local settings = GatherLite.db.profile.minimap
+    local color, alpha = settings.routeColor, settings.routeOpacity
+    if not color then return ROUTE_COLOR[1], ROUTE_COLOR[2], ROUTE_COLOR[3], alpha or ROUTE_COLOR[4] end
+    return color.r, color.g, color.b, alpha or ROUTE_COLOR[4]
+end
+
 function Routes:DrawLine(frame, index, x1, y1, x2, y2)
     local line = frame.lines[index]
     if not line then
         line = frame:CreateLine(nil, "OVERLAY")
-        line:SetColorTexture(1, .78, .12, 1)
+        line:SetColorTexture(unpack(frame.lineColor or ROUTE_COLOR))
         line:SetThickness(2)
         frame.lines[index] = line
     end
@@ -160,7 +177,10 @@ function Routes:Draw(elapsed)
     local geometry = route.geometry or route.points
     local width, height = Minimap:GetWidth()/2, Minimap:GetHeight()/2
     local isSquare = GetMinimapShape and GetMinimapShape() == "SQUARE" or false
-    if mini and mini:IsShown()
+    mini = mini or overlay(Minimap)
+    -- Applied before the unchanged-position check so setting changes show while standing still.
+    self:SetLineColor(mini, minimapRouteColor())
+    if mini:IsShown()
         and miniState.route == route and miniState.geometry == geometry
         and miniState.px == px and miniState.py == py
         and miniState.instance == instance and miniState.mapID == mapID
@@ -169,7 +189,6 @@ function Routes:Draw(elapsed)
         and miniState.square == isSquare then
         return
     end
-    mini = mini or overlay(Minimap)
     mini:Show()
     miniState.route, miniState.geometry = route, geometry
     miniState.px, miniState.py, miniState.instance, miniState.mapID = px, py, instance, mapID
