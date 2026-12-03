@@ -116,6 +116,7 @@ _GatherLite.configsDefaults = {
             tooltips = true,
             nearbyCircles = false,
             ringMarkers = false,
+            nearbyRings = false,
             ringSize = 18,
             ringOpacity = 1,
             ringCustomColor = false,

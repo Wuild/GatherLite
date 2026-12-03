@@ -289,6 +289,13 @@ function Sidebar:FillMapArt(viewport)
     end
 end
 
+function Sidebar:SetExpanded(expanded)
+    if expanded == self.expanded then return end
+    self.expanded = expanded
+    self.panel:SetShown(expanded)
+    if not expanded then self.search:ClearFocus() end
+end
+
 function Sidebar:UpdateDock()
     local viewport = self.map.ScrollContainer
     local width = math.min(WIDTH, math.floor(viewport:GetWidth() + self.inset - MIN_VIEW_WIDTH - LEFT_PADDING))
@@ -299,8 +306,6 @@ function Sidebar:UpdateDock()
         self.anchors = leftAnchors(viewport)
         if not self.anchors then expanded, inset = false, 0 end
     end
-    local toggled = expanded ~= self.expanded
-    self.expanded = expanded
     if inset ~= self.inset then
         self.inset = inset
         for _, anchor in ipairs(self.anchors) do
@@ -316,10 +321,7 @@ function Sidebar:UpdateDock()
         viewport:OnCanvasSizeChanged()
         self.chromeDirty = true
     end
-    if toggled then
-        self.panel:SetShown(expanded)
-        if not expanded then self.search:ClearFocus() end
-    end
+    self:SetExpanded(expanded)
 end
 
 function Sidebar:Update()
@@ -346,9 +348,14 @@ function Sidebar:Update()
 end
 
 function Sidebar:Toggle()
-    if InCombatLockdown() then return end
-    GatherLite.db.char.worldMapSidebarCollapsed = self.expanded
+    local settings = GatherLite.db.char
+    local collapse = settings.worldMapSidebarCollapsed == false
+    settings.worldMapSidebarCollapsed = collapse
     self.layoutDirty = true
+    if InCombatLockdown() then
+        -- Reuse the current dock until the protected viewport can be resized.
+        self:SetExpanded(not collapse and self.inset > 0)
+    end
     self:Update()
 end
 
@@ -389,7 +396,8 @@ function Sidebar.setup()
     panel:SetPoint("TOPRIGHT", viewport, "TOPLEFT", 0, 0)
     panel:SetPoint("BOTTOMRIGHT", viewport, "BOTTOMLEFT", 0, 0)
     panel:SetWidth(WIDTH)
-    panel:SetFrameLevel(math.min(viewport:GetFrameLevel() + 9480, 9780))
+    -- The map button must remain clickable if its anchor falls over the pane.
+    panel:SetFrameLevel(math.min(viewport:GetFrameLevel() + 8500, 8700))
     panel:EnableMouse(true)
     panel:EnableMouseWheel(true)
     panel:Hide()

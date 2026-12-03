@@ -16,7 +16,9 @@ local privateLayer, pinWidth, pinHeight, pinCanvas
 local privatePins = {}
 
 function source:UsesPrivatePins()
-    return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+    -- Blizzard's map pin acquisition can be blocked during combat.
+    return (InCombatLockdown and InCombatLockdown())
+        or (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled())
 end
 
 local function anchorPrivatePin(pin, point)
@@ -236,7 +238,6 @@ local function createButton()
     local map = WorldMapFrame
     local viewport = map.ScrollContainer or map
     local button = CreateFrame("Button", "GatherLiteWorldmapButton", map)
-    button:SetFrameStrata("HIGH")
     button:SetSize(32, 32)
     -- Blizzard adds 500 to the context menu owner's level for its backdrop.
     button:SetFrameLevel(math.min(viewport:GetFrameLevel() + 9000, 9200))
@@ -534,22 +535,7 @@ source.setup = function()
             stitchedWasOpen = false
         end
         source.UpdateZoneList(elapsed)
-        if WorldMapFrame:IsVisible() and not worldmapOpen then
-            worldmapOpen = true;
-            GatherLite:debug(_GatherLite.DEBUG_DEFAULT, "open worldmap", worldmapID)
-            ResetWorldmap()
-        end
-
-        if not WorldMapFrame:IsVisible() and worldmapOpen then
-            worldmapOpen = false;
-            GatherLite:debug(_GatherLite.DEBUG_DEFAULT, "close worldmap")
-            -- Clear on this addon-owned update frame, not from a WorldMapFrame
-            -- OnHide hook inside Blizzard's protected controller transition.
-            if _GatherLite.MapHover then _GatherLite.MapHover:Clear() end
-            UnloadWorldmap()
-        end
-
-        if worldmapOpen then
+        if WorldMapFrame:IsVisible() then
             local mapID = WorldMapFrame.mapID
             if not mapID and WorldMapFrame.GetMapID then
                 mapID = WorldMapFrame:GetMapID()
@@ -561,12 +547,15 @@ source.setup = function()
                 return
             end
 
-            if worldmapID ~= mapID then
-                worldmapID = mapID;
-
+            if not worldmapOpen or worldmapID ~= mapID then
+                worldmapOpen, worldmapID = true, mapID
                 ResetWorldmap()
             end
-
+        elseif worldmapOpen then
+            worldmapOpen = false
+            -- Clear on the addon update frame outside Blizzard's map hide handler.
+            if _GatherLite.MapHover then _GatherLite.MapHover:Clear() end
+            UnloadWorldmap()
         end
     end)
 

@@ -2,6 +2,11 @@ local name, _GatherLite = ...
 
 local GFrame = LibStub("GatherLiteFrame");
 
+local function minimapRingsDisabled()
+    local minimap = GatherLite.db.profile.minimap
+    return minimap.ringMarkers ~= true and minimap.nearbyRings ~= true
+end
+
 local function refreshMinimapPinLayout()
     local minimap = GatherLite.modules.Minimap
     if not minimap or not minimap.ApplyLayout then return end
@@ -472,6 +477,7 @@ _GatherLite.SettingsOptions = {
                         if value then
                             GatherLite.db.profile.minimap.nearbyCircles = false
                             GatherLite.db.profile.minimap.ringMarkers = false
+                            GatherLite.db.profile.minimap.nearbyRings = false
                         end
                         GatherLite:Trigger("settings:update")
                     end,
@@ -488,6 +494,7 @@ _GatherLite.SettingsOptions = {
                         if value then
                             GatherLite.db.profile.minimap.hideNearbyNodes = false
                             GatherLite.db.profile.minimap.ringMarkers = false
+                            GatherLite.db.profile.minimap.nearbyRings = false
                         end
                         GatherLite:Trigger("settings:update")
                     end,
@@ -504,15 +511,34 @@ _GatherLite.SettingsOptions = {
                         if value then
                             GatherLite.db.profile.minimap.hideNearbyNodes = false
                             GatherLite.db.profile.minimap.nearbyCircles = false
+                            GatherLite.db.profile.minimap.nearbyRings = false
                         end
                         GatherLite:Trigger("settings:update")
                     end,
                     get = function() return GatherLite.db.profile.minimap.ringMarkers == true end,
                 },
+                nearbyRings = {
+                    name = function() return GatherLite:translate("settings.minimap.nearby_rings") end,
+                    desc = function() return GatherLite:translate("settings.minimap.nearby_rings.description") end,
+                    type = "toggle",
+                    order = 4.55,
+                    width = "full",
+                    set = function(_, value)
+                        local minimap = GatherLite.db.profile.minimap
+                        minimap.nearbyRings = value
+                        if value then
+                            minimap.hideNearbyNodes = false
+                            minimap.nearbyCircles = false
+                            minimap.ringMarkers = false
+                        end
+                        GatherLite:Trigger("settings:update")
+                    end,
+                    get = function() return GatherLite.db.profile.minimap.nearbyRings == true end,
+                },
                 ringDifficultyColors = {
                     name = function() return GatherLite:translate("settings.minimap.ring_difficulty") end,
                     desc = function() return GatherLite:translate("settings.minimap.ring_difficulty.description") end,
-                    disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
+                    disabled = minimapRingsDisabled,
                     type = "toggle",
                     order = 4.6,
                     width = "full",
@@ -538,7 +564,7 @@ _GatherLite.SettingsOptions = {
                 ringCustomColor = {
                     name = function() return GatherLite:translate("settings.minimap.ring_custom_color") end,
                     desc = function() return GatherLite:translate("settings.minimap.ring_custom_color.description") end,
-                    disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
+                    disabled = minimapRingsDisabled,
                     type = "toggle", order = 4.8, width = "full",
                     set = function(_, value)
                         GatherLite.db.profile.minimap.ringCustomColor = value
@@ -551,7 +577,7 @@ _GatherLite.SettingsOptions = {
                     color = function() return GatherLite.db.profile.minimap.ringColor end,
                     disabled = function()
                         local minimap = GatherLite.db.profile.minimap
-                        return minimap.ringMarkers ~= true or minimap.ringCustomColor ~= true
+                        return minimapRingsDisabled() or minimap.ringCustomColor ~= true
                     end,
                     type = "execute", order = 4.9, width = "full",
                     func = function()
@@ -580,6 +606,7 @@ _GatherLite.SettingsOptions = {
                             minimap.hideNearbyNodes = false
                             minimap.nearbyCircles = false
                             minimap.ringMarkers = true
+                            minimap.nearbyRings = false
                         end
                         GatherLite:Trigger("settings:update")
                     end,
@@ -668,7 +695,7 @@ _GatherLite.SettingsOptions = {
                             name = function()
                                 return GatherLite:translate("settings.minimap.ring_size");
                             end,
-                            disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
+                            disabled = minimapRingsDisabled,
                             type = "range",
                             min = 8,
                             max = 40,
@@ -707,7 +734,7 @@ _GatherLite.SettingsOptions = {
                         },
                         ringOpacity = {
                             name = function() return GatherLite:translate("settings.minimap.ring_opacity") end,
-                            disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
+                            disabled = minimapRingsDisabled,
                             type = "range", min = 0, max = 1, step = 0.05, order = 6.5, width = "full",
                             set = function(_, value)
                                 GatherLite.db.profile.minimap.ringOpacity = value

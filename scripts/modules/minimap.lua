@@ -62,6 +62,12 @@ local function HideNearbyNode(distance)
     return settings.hideNearbyNodes == true and distance < settings.distance
 end
 
+local function UseNearbyMarker(settings, distance)
+    return settings.ringMarkers ~= true
+        and (settings.nearbyCircles == true or settings.nearbyRings == true)
+        and distance < settings.distance
+end
+
 local function GetPlayerLocation()
     local worldX, worldY, instanceID = HBD:GetPlayerWorldPosition()
     local zoneX, zoneY, mapID = HBD:GetPlayerZonePosition(true)
@@ -267,7 +273,7 @@ local function UpdatePinVisibility(frame)
         frame.ring:Hide()
     elseif frame.ringLayout then
         frame.ring:Show()
-        if GatherLite.db.profile.minimap.ringShowIcon ~= false then frame.texture:Show() else frame.texture:Hide() end
+        if frame.ringShowsIcon then frame.texture:Show() else frame.texture:Hide() end
     else
         frame.texture:Show()
         frame.ring:Hide()
@@ -286,7 +292,9 @@ local function ApplyMinimapLayout(frame, onEdge)
     local size = settings.size
     if onEdge == nil then onEdge = frame.onEdge end
     frame.onEdge = onEdge
-    frame.ringLayout = settings.ringMarkers == true and not onEdge
+    local alwaysRing = settings.ringMarkers == true
+    frame.ringLayout = not onEdge and (alwaysRing or (settings.nearbyRings == true and frame.nearby))
+    frame.ringShowsIcon = alwaysRing and settings.ringShowIcon ~= false
 
     frame.texture:ClearAllPoints()
     if frame.ringLayout then
@@ -298,7 +306,7 @@ local function ApplyMinimapLayout(frame, onEdge)
         frame.texture:SetSize(size, size)
         frame.texture:SetPoint("TOP", frame, "BOTTOM", 0, -RING_GAP)
         frame.texture:SetTexture(frame.object.icon)
-        if settings.ringShowIcon ~= false then
+        if frame.ringShowsIcon then
             -- Stretch the hover area down over the icon so either part shows the tooltip.
             frame:SetHitRectInsets(0, 0, 0, -(size + RING_GAP))
         else
@@ -307,7 +315,8 @@ local function ApplyMinimapLayout(frame, onEdge)
     else
         frame:SetSize(size, size)
         frame.texture:SetAllPoints(frame)
-        frame.texture:SetTexture(frame.nearby and nearbyIcon or frame.object.icon)
+        local circle = frame.nearby and settings.nearbyRings ~= true
+        frame.texture:SetTexture(circle and nearbyIcon or frame.object.icon)
         frame:SetHitRectInsets(0, 0, 0, 0)
     end
     UpdatePinVisibility(frame)
@@ -340,9 +349,7 @@ local function CreateMinimapNode(node, worldX, worldY, instanceID)
     f:SetAlpha(settings.opacity);
 
     local distance = math.sqrt(DistanceSq(worldX, worldY, node.worldX, node.worldY))
-    f.nearby = settings.ringMarkers ~= true
-        and settings.nearbyCircles == true
-        and distance < settings.distance or false
+    f.nearby = UseNearbyMarker(settings, distance)
     f.node = node;
     f.object = object
     f.type = "minimap";
@@ -453,7 +460,7 @@ local function UpdateMinimapIcons(x, y, instanceID, mapID, force)
     local minimapWidth = Minimap and Minimap:GetWidth() or 0
     local loadRange = EffectiveLoadRange()
     local unloadRange = settings.edge == true and settings.range or math.min(settings.range, loadRange + 20)
-    local ringMarkers = settings.ringMarkers == true
+    local ringMarkers = settings.ringMarkers == true or settings.nearbyRings == true
     local pinSize = settings.size
     local ringSize = ringMarkers and RingSize() or 0
     local showLabels = settings.showLabels == true
@@ -489,9 +496,7 @@ local function UpdateMinimapIcons(x, y, instanceID, mapID, force)
                 changed = true
                 scanDirty = true
             else
-                local nearby = not ringMarkers
-                    and settings.nearbyCircles == true
-                    and distance < settings.distance
+                local nearby = UseNearbyMarker(settings, distance)
                 -- Use the library's placement, which accounts for minimap shape and rotation.
                 local onEdge = settings.edge == true and Pins:IsMinimapIconOnEdge(frame) == true
                 if frame.nearby ~= nearby or frame.onEdge ~= onEdge then
@@ -742,7 +747,7 @@ source.setup = function()
         if event == "SKILL_LINES_CHANGED" then
             InvalidateProfessionCache()
             local settings = GatherLite.db.profile.minimap
-            if settings.ringMarkers == true and settings.ringDifficultyColors == true then
+            if (settings.ringMarkers == true or settings.nearbyRings == true) and settings.ringDifficultyColors == true then
                 for _, pin in pairs(Frames.usedFrames) do
                     if pin.type == "minimap" then ApplyMinimapLayout(pin) end
                 end

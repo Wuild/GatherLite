@@ -1753,6 +1753,9 @@ do
     titleAnchors[1][4], footerAnchors[1][4] = 0, 0
     title.protected = true
     toggle()
+    assert(not sidebar.panel:IsShown() and inset() == 220,
+        "closing the pane in combat must hide it without moving the viewport")
+    toggle()
     update()
     assert(sidebar.panel:IsVisible() and inset() == 220 and titleAnchors[1][4] == 0 and footerAnchors[1][4] == -220
         and refits == 3 and not sidebar.chromeDirty, "protected chrome must wait for the combat-end event")

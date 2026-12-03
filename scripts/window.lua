@@ -594,7 +594,7 @@ function Window:CreateSettings(page)
     local note=UI.Text(rail,T("window.settings.autosave"),"GameFontDisableSmall")
     note:SetPoint("BOTTOMLEFT",12,16); note:SetWidth(160)
 end
--- Bundled highlights for release 8.4.21. Update these alongside user-facing changes.
+-- Bundled highlights for release 8.5.0. Update these alongside user-facing changes.
 function Window:CreateChangelog(page)
     UI.Parchment(page)
     local title=UI.InkText(page,T("window.tab.changelog"),"GameFontNormalHuge")
@@ -607,8 +607,19 @@ function Window:CreateChangelog(page)
     scroll:SetPoint("TOPLEFT",28,-90); scroll:SetPoint("BOTTOMRIGHT",-42,20)
     self.changelogScroll=scroll
     local sections={
-        {"MINIMAP",{
-            "Fixed the minimap tooltip setting so it hides tooltips for gathering markers and the GatherLite minimap button.",
+        {"GATHERING AND MINIMAP",{
+            "Replace nearby resource icons with customizable hollow rings. Icons return when you move outside the nearby distance.",
+            "Optionally hide mining and herbalism nodes above your skill level or nodes that have gone grey.",
+            "GatherLite can record known nodes when you try to gather them with insufficient profession skill.",
+        }},
+        {"WORLD MAP AND CONTROLLER",{
+            "Improved gamepad navigation, focus visibility, and pin hover on continent maps.",
+            "Improved map and settings layout, including slider values and sidebar search.",
+            "Reduced interference with Blizzard map controls in combat and improved marker placement and hover on the OpenMap combat canvas.",
+        }},
+        {"GENERAL FIXES",{
+            "Fixed repeated version-check messages, restored the debugging slash command, and corrected skill bonus handling.",
+            "Added the GatherLite icon to the addon list.",
         }},
     }
     local y=0

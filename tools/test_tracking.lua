@@ -28,10 +28,14 @@ local function makeFrame(parent)
     function f:SetShown(shown) self.shown = shown end
     f.IsVisible = f.IsShown
     function f:GetParent() return self.parent end
+    function f:SetParent(parent) self.parent = parent end
+    function f:GetEffectiveScale() return 1 end
+    function f:SetClipsChildren(enabled) self.clipsChildren = enabled end
     function f:SetVertexColor(...) self.color = {...} end
     function f:GetVertexColor() return unpack(self.color or {1, 1, 1, 1}) end
     function f:SetSize(width, height) self.width, self.height = width, height end
     function f:GetWidth() return self.width or 140 end
+    function f:GetHeight() return self.height or 140 end
     function f:SetAllPoints(frame) self.point = {"ALL", frame} end
     function f:ClearAllPoints() self.point = nil end
     function f:SetHitRectInsets(...) self.hitInsets = {...} end
@@ -68,6 +72,8 @@ WorldMapFrame.mapID = 1429
 WorldMapFrame:Hide()
 WorldMapFrame.ScrollContainer = makeFrame(WorldMapFrame)
 WorldMapFrame.ScrollContainer:SetFrameLevel(1800)
+local mapCanvas = makeFrame(WorldMapFrame.ScrollContainer)
+function WorldMapFrame:GetCanvas() return mapCanvas end
 WorldMapTrackingPinButtonMixin = { OnLoad = noop }
 local mapPin = makeFrame(WorldMapFrame)
 mapPin.OnLoad = WorldMapTrackingPinButtonMixin.OnLoad
@@ -547,6 +553,28 @@ do
     tick(1.1)
     assert(pin.ring:IsShown() and not pin.texture:IsShown(), "returning from the rim must restore the ring")
 
+    settings.ringShowIcon = true
+    distanceOption.set(nil, 70)
+    minimapOptions.nearbyRings.set(nil, true)
+    assert(not minimapOptions.ringMarkers.get() and not hideOption.get() and not circlesOption.get(),
+        "nearby rings must disable the other marker modes")
+    assert(not sliders.ringSize.disabled() and minimapOptions.ringShowIcon.disabled(),
+        "nearby rings use ring styling and always replace the icon")
+    pin = assert(next(pins.minimap))
+    assert(not pin.ring:IsShown() and pin.texture:IsShown() and pin.texture.texturePath == icon,
+        "distant pins must keep their resource icons")
+    playerX, playerY = 600, 600
+    tick(1.1)
+    assert(pins.minimap[pin] and pin.ring:IsShown() and not pin.texture:IsShown() and pin.hitInsets[4] == 0,
+        "approaching a pin must replace its icon with a ring in place")
+    playerY = 530
+    tick(1.1)
+    assert(pins.minimap[pin] and not pin.ring:IsShown() and pin.texture:IsShown(),
+        "reaching the distance boundary must restore the icon on the same pin")
+    playerX, playerY = 500, 500
+    minimapOptions.ringMarkers.set(nil, true)
+    assert(not minimapOptions.nearbyRings.get(), "always-on rings must disable nearby rings")
+
     C_SkillInfo = nil
     settings.ringDifficultyColors, settings.ringShowIcon, settings.edge = false, true, false
     sliders.iconSize.set(nil, oldSize)
@@ -579,6 +607,27 @@ assert(GatherLite:GetNodeTracking("worldmap", kinds[1]), "hiding all pins must p
 worldButton.scripts.OnClick(worldButton, "LeftButton")
 assert(count("worldmap", objects[1]) == 1, "shift-click must restore the selected pins")
 IsShiftKeyDown = nil
+do
+    local oldCombat, addPin = InCombatLockdown, pins.AddWorldMapIconMap
+    WorldMapFrame:Hide()
+    tick()
+    InCombatLockdown = function() return true end
+    pins.AddWorldMapIconMap = function() error("opening the map in combat must bypass native pin acquisition") end
+    WorldMapFrame:Show()
+    tick()
+    local privatePin
+    for _, frame in pairs(libraries.GatherLiteFrame.usedFrames) do
+        if frame.type == "worldmap" and frame.node.object == objects[1] then privatePin = frame; break end
+    end
+    assert(privatePin and privatePin:IsShown() and privatePin:GetParent().clipsChildren
+        and privatePin.point[2] == mapCanvas, "opening in combat must draw gathering markers on the map")
+    WorldMapFrame:Hide()
+    tick()
+    assert(not privatePin:IsShown(), "closing the map must release combat pins")
+    InCombatLockdown, pins.AddWorldMapIconMap = oldCombat, addPin
+    WorldMapFrame:Show()
+    tick()
+end
 GatherLite:ToggleMapMarkers("minimap")
 assert(count("minimap", objects[1]) == 0 and count("worldmap", objects[1]) == 1,
     "minimap marker shortcut must not change world-map visibility")

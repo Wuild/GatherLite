@@ -163,6 +163,30 @@ OpenMapAPI.ArtTopLevel=function() return 300 end
 combat=true; tick(); assert(O.layer.level==202,"layer changes must wait out combat")
 combat=false; tick(); assert(O.layer.level==302,"layer must recover above the art after combat")
 OpenMapAPI.ArtTopLevel=artLevel
+
+local combatView = frame(scroll)
+local combatCanvas = frame(combatView)
+combatCanvas.left, combatCanvas.top = -250, 500
+local openMapModule = { OwnCanvas = function()
+    if combat then return combatCanvas, 1, 9300, "FULLSCREEN" end
+end }
+_G.OpenMap = { GetModule = function(_, key)
+    if key == "worldmap" then return openMapModule end
+end }
+combat = true
+tick()
+assert(O.layer:GetParent() == combatView and O.layer.level > 9300 and O.layer:GetFrameStrata() == "FULLSCREEN",
+    "markers must draw above OpenMap's combat canvas")
+assert(O.pins[own].x + O.origin.point[4] == 250, "combat view must project from its own canvas")
+combatCanvas.left = -350
+tick()
+assert(O.pins[own].x + O.origin.point[4] == 150, "markers must follow combat panning")
+combat = false
+tick()
+assert(O.layer:GetParent() == scroll and O.layer.level == 202 and O.layer:GetFrameStrata() == scroll:GetFrameStrata()
+    and O.pins[own].x + O.origin.point[4] == 500, "combat exit must restore native canvas projection")
+_G.OpenMap = nil
+
 local count=queries
 for _=1,10 do tick() end
 assert(queries==count and O.pins[own]==ownPin and ownPin.fade.plays==1,

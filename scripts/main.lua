@@ -123,7 +123,25 @@ function GatherLite:GatherSlash(input)
         return
     end
 
-    if input == "debugging" then
+    if input == "mapdebug" then
+        local map, openMap = WorldMapFrame, _GatherLite.OpenMap
+        local stitched = openMap and openMap:IsStitched()
+        local zoom = stitched and select(3, OpenMapAPI.GetView())
+        local geometry = stitched and openMap:GetGeometry()
+        local worldPins = 0
+        for _, frame in pairs(GFrame.usedFrames) do
+            if frame.type == "worldmap" and frame:IsVisible() then worldPins = worldPins + 1 end
+        end
+        local layer = stitched and openMap.layer
+        GatherLite:print(("Map %s | combat %s | visible %s | stitched %s | combat canvas %s | zoom %s / %s | native pins %d | stitched pins %d | layer %s"):format(
+            tostring(map:GetMapID()), tostring(not not InCombatLockdown()), tostring(map:IsVisible()),
+            tostring(not not stitched), tostring(not not (geometry and geometry.combatView)),
+            type(zoom) == "number" and ("%.2f"):format(zoom) or "-",
+            stitched and tostring(openMap:GetMinPinZoom()) or "-", worldPins,
+            stitched and GatherLite:tablelength(openMap.pins) or 0,
+            layer and (layer:IsVisible() and ("level %d, alpha %.2f"):format(layer:GetFrameLevel(), layer:GetEffectiveAlpha())
+                or "hidden") or "-"))
+    elseif input == "debugging" then
         local debug = GatherLite.db and GatherLite.db.global and GatherLite.db.global.debug
         if not debug then return end
         debug.enabled = not debug.enabled
@@ -282,7 +300,7 @@ function _GatherLite.MigrateProfileSettings(db)
         splitHUDSettings(profile)
         local minimap = profile.minimap
         if minimap then
-            if minimap.nearbyCircles or minimap.ringMarkers then
+            if minimap.nearbyCircles or minimap.ringMarkers or minimap.nearbyRings then
                 -- AceDB omitted the old false default for these alternate marker modes.
                 if minimap.hideNearbyNodes == nil then minimap.hideNearbyNodes = false end
             elseif migrateNearbyHiding and minimap.hideNearbyNodes == false then

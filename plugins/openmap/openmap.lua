@@ -29,7 +29,16 @@ end
 
 function OpenMap:GetGeometry()
     local map = WorldMapFrame
-    local scroll, canvas = map.ScrollContainer, map:GetCanvas()
+    local scroll = map.ScrollContainer
+    -- OpenMap projects combat pans and zooms on its own canvas while Blizzard's canvas stays underneath.
+    local host = _G.OpenMap
+    local module = host and host.GetModule and host:GetModule("worldmap")
+    local combatCanvas, combatLevel, combatStrata
+    if module and module.OwnCanvas then
+        local _
+        combatCanvas, _, combatLevel, combatStrata = module.OwnCanvas()
+    end
+    local canvas = combatCanvas or map:GetCanvas()
     local id = map:GetMapID()
     local rect = id and self:GetRect(id)
     if not rect or not canvas or not scroll then return end
@@ -42,7 +51,8 @@ function OpenMap:GetGeometry()
     local ratio = canvas:GetEffectiveScale() / scale
     return { u = rect.u, v = rect.v, sx = cw * ratio / rect.width, sy = ch * ratio / rect.height,
         x = x * ratio - left, y = y * ratio - top, width = width, height = height,
-        left = left, top = top, scale = scale }
+        left = left, top = top, scale = scale, combatView = combatCanvas and combatCanvas:GetParent(),
+        combatLevel = combatLevel, combatStrata = combatStrata }
 end
 
 function OpenMap:ClearHover()
@@ -102,6 +112,7 @@ end
 
 function OpenMap:CreateLayer(scroll)
     self.layer = CreateFrame("Frame", nil, scroll)
+    self.layerHost = scroll
     self.layer:SetAllPoints(scroll)
     self.layer:SetClipsChildren(true)
     self.layer:EnableMouse(false)
@@ -247,7 +258,7 @@ function OpenMap:UpdateHover(g, options)
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
         and map.IsMapFocused and map:IsMapFocused() and scroll.GetGamepadCursorPosition then
         x, y = scroll:GetGamepadCursorPosition()
-    elseif GetCursorPosition and (not map.IsCanvasMouseFocus or map:IsCanvasMouseFocus()) then
+    elseif GetCursorPosition and (g.combatView or not map.IsCanvasMouseFocus or map:IsCanvasMouseFocus()) then
         x, y = GetCursorPosition()
         if x then x, y = x / g.scale, y / g.scale end
     end
@@ -301,9 +312,18 @@ function OpenMap:Update(elapsed)
     if not g then self:Clear(); return end
     local scroll = WorldMapFrame.ScrollContainer
     if not self.layer then self:CreateLayer(scroll) end
+    local host = g.combatView or scroll
+    if self.layerHost ~= host then
+        self.layer:SetParent(host)
+        self.layerHost = host
+    end
     local art = OpenMapAPI.ArtTopLevel and OpenMapAPI.ArtTopLevel()
-    local level = math.max(scroll:GetFrameLevel() + 100, (art or 0) + 2)
-    if self.layer:GetFrameLevel() ~= level and not InCombatLockdown() then self.layer:SetFrameLevel(level) end
+    local level = math.max(scroll:GetFrameLevel() + 100, (art or 0) + 2, (g.combatLevel or 0) + 2)
+    if g.combatView or not InCombatLockdown() then
+        local strata = g.combatStrata or scroll:GetFrameStrata()
+        if self.layer:GetFrameStrata() ~= strata then self.layer:SetFrameStrata(strata) end
+        if self.layer:GetFrameLevel() ~= level then self.layer:SetFrameLevel(level) end
+    end
     self.layer:Show()
 
     local scale = self.sx and g.sx / self.sx or 1
