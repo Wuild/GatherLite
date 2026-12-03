@@ -30,22 +30,6 @@ local minimapIcon = LibStub("LibDataBroker-1.1"):NewDataObject("GatherLiteMinima
             tooltip:AddDoubleLine(GatherLite:Colorize("Unused frames", "white"), GatherLite:tablelength(GFrame.unusedFrames));
             tooltip:AddDoubleLine(GatherLite:Colorize("All frames", "white"), GatherLite:tablelength(GFrame.allFrames));
 
-            local function minimapFilter(node)
-                if not GatherLite.db.profile.minimap.enabled then
-                    return false
-                end
-                if not GatherLite:GetNodeTracking("minimap", node.type) then
-                    return false
-                end
-                if node.predefined and not GatherLite.db.global.usePredefined then
-                    return false
-                end
-                if GatherLite:IsIgnored(node.object) then
-                    return false
-                end
-                return true
-            end
-
             local worldX, worldY, instanceID = HBD:GetPlayerWorldPosition()
             local zoneX, zoneY, mapID = HBD:GetPlayerZonePosition()
             local range = GatherLite.db.profile.minimap.range
@@ -59,7 +43,7 @@ local minimapIcon = LibStub("LibDataBroker-1.1"):NewDataObject("GatherLiteMinima
                     local count = 0
                     for j = 1, #nodes do
                         local node = nodes[j]
-                        if node.instance == instanceID and minimapFilter(node) then
+                        if node.instance == instanceID and GatherLite:IsNodeVisible("minimap", node) then
                             if not node.worldX or not node.worldY then
                                 GatherLite:EnsureNodeWorld(node)
                             end

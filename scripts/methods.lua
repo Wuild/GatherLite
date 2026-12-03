@@ -1143,6 +1143,23 @@ function GatherLite:IsIgnored(objectID)
     return GatherLite.db.char.ignore[objectID] or false
 end
 
+function GatherLite:IsNodeVisible(target, node)
+    local settings = self.db and self.db.profile and self.db.profile[target]
+    if not settings or not settings.enabled then
+        return false
+    end
+    if not self:GetNodeTracking(target, node.type) then
+        return false
+    end
+    if node.predefined and not self.db.global.usePredefined then
+        return false
+    end
+    if self:IsIgnored(node.object) then
+        return false
+    end
+    return true
+end
+
 function GatherLite:SetIgnored(object, value)
     for i, id in pairs(object.id) do
         GatherLite.db.char.ignore[id] = value

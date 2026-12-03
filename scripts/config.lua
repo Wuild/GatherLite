@@ -20,9 +20,10 @@ function GatherLite:On(event, callback, runFirst)
 end
 
 function GatherLite:Trigger(event, ...)
-    if events[event] then
-        for key = 1, GatherLite:tablelength(events[event]) do
-            events[event][key](...);
+    local listeners = events[event]
+    if listeners then
+        for i = 1, #listeners do
+            listeners[i](...);
         end
     end
 end

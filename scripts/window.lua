@@ -403,7 +403,14 @@ function Window:CreateMap(page)
         Routes:Clear()
     end); self.clear:SetPoint("BOTTOMRIGHT",-10,42)
     self.open=UI.Button(card,T("window.action.open_world_map"),242,function()
-        self:Hide(); ShowUIPanel(WorldMapFrame); WorldMapFrame:SetMapID(self.map:GetMapID())
+        local mapID = self.map:GetMapID()
+        self:Hide()
+        if C_Map and C_Map.OpenWorldMap then
+            C_Map.OpenWorldMap(mapID)
+        elseif not (InCombatLockdown and InCombatLockdown()) then
+            ShowUIPanel(WorldMapFrame)
+            WorldMapFrame:SetMapID(mapID)
+        end
     end)
     self.open:SetPoint("BOTTOMLEFT",10,10)
 

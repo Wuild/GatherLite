@@ -10,6 +10,7 @@ local source = GatherLite.modules[SourceName]
 
 local worldmapOpen = false;
 local worldmapID = nil;
+local zoneKinds = { "mining", "herbalism", "containers", "fishing" }
 
 local privateLayer, pinWidth, pinHeight, pinCanvas
 local privatePins = {}
@@ -73,27 +74,9 @@ end
 
 -- Filter used on the worldmap
 local WorldmapFilter = function(node)
-    if not GatherLite.db.profile.worldmap.enabled then
-        return false
-    end
     local selected = _GatherLite.worldMapRouteSelection
     if selected and not selected[node.object] then return false end
-
-    -- check if this map target is tracking the type of node
-    if not GatherLite:GetNodeTracking("worldmap", node.type) then
-        return false
-    end
-
-    -- check if were using the predefined database
-    if node.predefined and not GatherLite.db.global.usePredefined then
-        return false
-    end
-
-    -- check if the node type is should be ignored.
-    if GatherLite:IsIgnored(node.object) then
-        return false
-    end
-    return true;
+    return GatherLite:IsNodeVisible("worldmap", node)
 end
 
 -- Get nodes for current map id
@@ -203,28 +186,12 @@ local function LoadWorldmap()
     local mapType = info and info.mapType or (zone and zone.mapType)
     -- Overview/taxi maps must never display gathering pins.
     if worldmapOpen and worldmapID and mapType == 3 and (not zone or zone.system == 0) then
-        local miningNodes = WorldmapNodes("mining", worldmapID, WorldmapFilter)
-        for i = 1, #miningNodes do
-            local node = miningNodes[i]
-            node.loadedWorldmap = CreateWorldmapNode(node) ~= nil
-        end
-
-        local herbNodes = WorldmapNodes("herbalism", worldmapID, WorldmapFilter)
-        for i = 1, #herbNodes do
-            local node = herbNodes[i]
-            node.loadedWorldmap = CreateWorldmapNode(node) ~= nil
-        end
-
-        local containerNodes = WorldmapNodes("containers", worldmapID, WorldmapFilter)
-        for i = 1, #containerNodes do
-            local node = containerNodes[i]
-            node.loadedWorldmap = CreateWorldmapNode(node) ~= nil
-        end
-
-        local fishingNodes = WorldmapNodes("fishing", worldmapID, WorldmapFilter)
-        for i = 1, #fishingNodes do
-            local node = fishingNodes[i]
-            node.loadedWorldmap = CreateWorldmapNode(node) ~= nil
+        for _, kind in ipairs(zoneKinds) do
+            local nodes = WorldmapNodes(kind, worldmapID, WorldmapFilter)
+            for i = 1, #nodes do
+                local node = nodes[i]
+                node.loadedWorldmap = CreateWorldmapNode(node) ~= nil
+            end
         end
     end
 end
@@ -290,6 +257,7 @@ local function createButton()
         anchor = anchor or viewport
         if anchor == lastAnchor then return end
         lastAnchor = anchor
+        button:ClearAllPoints()
         if anchor == viewport then
             button:SetPoint("TOPLEFT", viewport, "TOPLEFT", 3, -32)
         else
@@ -372,7 +340,6 @@ local zoneList
 local zoneListHeight
 local hoveredZoneID
 local zoneElapsed = 0
-local zoneKinds = { "mining", "herbalism", "containers", "fishing" }
 
 function source.GetZoneNodes(mapID)
     local rows, seen, objects = {}, {}, {}
