@@ -88,12 +88,14 @@ local function hudSettings(profile, title, module, order, circular)
         args.showRoute = toggle("showRoute", 7)
     else
         args.width = range("width", 240, 700, 10, 5)
+        args.width.disabled = function() return options().fullWidth == true end
         args.fullWidth = toggle("fullWidth", 5.5)
         args.height = range("height", 16, 48, 1, 5.75)
         args.backgroundOpacity = range("backgroundOpacity", 0, 1, 0.1, 7.5)
         args.showBorder = toggle("showBorder", 7.75)
         args.backgroundColor = {
             name = function() return label("backgroundColor") end,
+            color = function() return options().backgroundColor end,
             type = "execute", order = 7, width = "full",
             func = function()
                 local picker = ColorPickerFrame
@@ -103,6 +105,7 @@ local function hudSettings(profile, title, module, order, circular)
                 local function setColor(red, green, blue)
                     color.r, color.g, color.b = red, green, blue
                     GatherLite.modules[module]:UpdateAppearance()
+                    if _GatherLite.Window then _GatherLite.Window:RefreshSettings() end
                 end
                 picker:Hide()
                 picker:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -560,6 +563,7 @@ _GatherLite.SettingsOptions = {
                 ringDifficultyColors = {
                     name = function() return GatherLite:translate("settings.minimap.ring_difficulty") end,
                     desc = function() return GatherLite:translate("settings.minimap.ring_difficulty.description") end,
+                    disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
                     type = "toggle",
                     order = 4.6,
                     width = "full",
@@ -572,6 +576,7 @@ _GatherLite.SettingsOptions = {
                 ringShowIcon = {
                     name = function() return GatherLite:translate("settings.minimap.ring_icon") end,
                     desc = function() return GatherLite:translate("settings.minimap.ring_icon.description") end,
+                    disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
                     type = "toggle",
                     order = 4.7,
                     width = "full",
@@ -584,6 +589,7 @@ _GatherLite.SettingsOptions = {
                 ringCustomColor = {
                     name = function() return GatherLite:translate("settings.minimap.ring_custom_color") end,
                     desc = function() return GatherLite:translate("settings.minimap.ring_custom_color.description") end,
+                    disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
                     type = "toggle", order = 4.8, width = "full",
                     set = function(_, value)
                         GatherLite.db.profile.minimap.ringCustomColor = value
@@ -593,6 +599,11 @@ _GatherLite.SettingsOptions = {
                 },
                 ringColor = {
                     name = function() return GatherLite:translate("settings.minimap.ring_color") end,
+                    color = function() return GatherLite.db.profile.minimap.ringColor end,
+                    disabled = function()
+                        local minimap = GatherLite.db.profile.minimap
+                        return minimap.ringMarkers ~= true or minimap.ringCustomColor ~= true
+                    end,
                     type = "execute", order = 4.9, width = "full",
                     func = function()
                         local picker = ColorPickerFrame
@@ -602,6 +613,7 @@ _GatherLite.SettingsOptions = {
                         local function setColor(red, green, blue)
                             color.r, color.g, color.b = red, green, blue
                             refreshMinimapPinLayout()
+                            if _GatherLite.Window then _GatherLite.Window:RefreshSettings() end
                         end
                         picker:Hide()
                         picker:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -727,6 +739,7 @@ _GatherLite.SettingsOptions = {
                             name = function()
                                 return GatherLite:translate("settings.minimap.ring_size");
                             end,
+                            disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
                             type = "range",
                             min = 8,
                             max = 40,
@@ -769,6 +782,7 @@ _GatherLite.SettingsOptions = {
                         },
                         ringOpacity = {
                             name = function() return GatherLite:translate("settings.minimap.ring_opacity") end,
+                            disabled = function() return GatherLite.db.profile.minimap.ringMarkers ~= true end,
                             type = "range", min = 0, max = 1, step = 0.05, order = 6.5, width = "full",
                             set = function(_, value)
                                 GatherLite.db.profile.minimap.ringOpacity = value

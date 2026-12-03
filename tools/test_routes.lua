@@ -1880,6 +1880,10 @@ do
     sidebar.search:SetText("missing")
     sidebar.search:GetScript("OnTextChanged")()
     assert(sidebar.empty:IsShown() and sidebar.rowCount == 0)
+    assert(sidebar.searchClear:IsShown(), "sidebar clear button must appear when search has text")
+    sidebar.searchClear:GetScript("OnClick")()
+    assert(sidebar.search:GetText() == "" and not sidebar.searchClear:IsShown(),
+        "clicking sidebar clear button must reset query and hide itself")
     zoom = 1
     update()
     sidebar.search:SetText("")
@@ -1911,3 +1915,19 @@ do
     assert(focusClears == 1, "the independent update must clear search focus after the map closes")
 end
 print("World map sidebar passed: docking, global resources, bottom-left zone HUD, scoped routes and OpenMap alignment")
+
+-- UI/UX formatting and layout regressions
+do
+    assert(addon.UI.FormatSliderValue(150, 1) == "150", "integer slider must omit trailing .0")
+    assert(addon.UI.FormatSliderValue(0.15, 0.05) == "0.15", "0.05-step slider must preserve 2 decimals")
+    assert(addon.UI.FormatSliderValue(0.7, 0.1) == "0.7", "0.1-step slider must format with 1 decimal")
+
+    local prevHeight = W.routeSummary.GetStringHeight
+    W.routeSummary.GetStringHeight = function() return 48 end
+    W:SelectObject(addon.nodeDB[1])
+    W.zones = { 1, 2 }
+    W:RefreshRoute()
+    assert(W.routeCard:GetHeight() >= 230, "route card must expand for tall multi-line summaries")
+    W.routeSummary.GetStringHeight = prevHeight
+end
+print("UI layout and UX regressions passed: slider formatting, route card dynamic height and sidebar search clear")

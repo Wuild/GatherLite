@@ -57,7 +57,11 @@ function Window:RefreshRoute()
     local selected=self.object~=nil
     local hasActions=fish or Routes.byMap~=nil or Routes.progress~=nil
     local multipleZones=selected and #(self.zones or {})>1
-    self.routeCard:SetHeight(selected and (multipleZones and 202 or 170) or 90)
+    local summaryHeight=math.max(14,(self.routeSummary.GetStringHeight and self.routeSummary:GetStringHeight()) or 14)
+    local cardHeight=selected
+        and math.max(multipleZones and 208 or 176, 70 + summaryHeight + (multipleZones and 112 or 80))
+        or math.max(94, 34 + summaryHeight + 46)
+    self.routeCard:SetHeight(cardHeight)
     self.routeIcon:SetShown(selected); self.routeRim:SetShown(selected)
     self.requirement:SetShown(selected); self.zoneLabel:SetShown(selected)
     self.previous:SetShown(multipleZones); self.next:SetShown(multipleZones); self.zoneCounter:SetShown(multipleZones)
@@ -76,7 +80,7 @@ function Window:RefreshRoute()
     self.progress:SetShown(Routes.progress~=nil)
     if Routes.progress then
         self.progress:SetValue(Routes.progress)
-        self.progress.text:SetText(string.format("Calculating route... %d%%",math.floor(Routes.progress)))
+        self.progress.text:SetText(T("window.worldmap.progress",math.floor(Routes.progress)))
     end
     if self.map and self.map:IsVisible() then Routes:DrawOnCanvas(self.mapOverlay,self.map,self.object or false) end
     if self.RefreshController then self:RefreshController() end
@@ -142,7 +146,7 @@ function Window:MapChanged()
     end
     local zoneCount=#(self.zones or {})
     self.previous:SetEnabled(zoneCount>1); self.next:SetEnabled(zoneCount>1)
-    self.zoneCounter:SetText(zoneCount>0 and (self.zoneIndex.." / "..zoneCount.." zones") or "")
+    self.zoneCounter:SetText(zoneCount>0 and T("window.worldmap.zone_count",self.zoneIndex,zoneCount) or "")
     if Routes.byMap and Routes.object==self.object and info and info.mapType==3 then
         Routes:SelectMap(self.mapID)
     end
@@ -214,10 +218,11 @@ function Window:DrawMap()
                         pin.icon=pin:CreateTexture(nil,"OVERLAY"); pin.icon:SetAllPoints()
                         pin:SetScript("OnEnter",function(p)
                             local object=p.object or self.object
+                            if not object then return end
                             GameTooltip:SetOwner(p,"ANCHOR_RIGHT"); GameTooltip:SetText(objectName(object))
                             GameTooltip:AddLine(string.format("%s: %.1f, %.1f",mapName(p.mapID),p.point.u*100,p.point.v*100),1,1,1)
                             GameTooltip:AddLine(UI.Requirement(object),1,.82,.35)
-                            if self.object.type=="fish" then
+                            if self.object and self.object.type=="fish" then
                                 GameTooltip:AddLine(T("window.tooltip.reported_catch"),.8,.8,.8,true)
                             end
                             GameTooltip:Show()
@@ -369,9 +374,10 @@ function Window:CreateMap(page)
     self.requirement=UI.Text(card,"","GameFontNormalSmall")
     self.requirement:SetPoint("TOPLEFT",45,-32); self.requirement:SetWidth(192)
     self.zoneLabel=UI.Text(card,"","GameFontDisableSmall")
-    self.zoneLabel:SetPoint("TOPLEFT",12,-52); self.zoneLabel:SetWidth(192)
+    self.zoneLabel:SetPoint("TOPLEFT",12,-52); self.zoneLabel:SetWidth(238)
     self.routeSummary=UI.Text(card,"","GameFontHighlightSmall")
     self.routeSummary:SetPoint("TOPLEFT",12,-96); self.routeSummary:SetWidth(238)
+    if self.routeSummary.SetWordWrap then self.routeSummary:SetWordWrap(true) end
     local function step(delta)
         if #self.zones==0 then return end
         self.zoneIndex=(self.zoneIndex-1+delta)%#self.zones+1; self:SetMap(self.zones[self.zoneIndex])
