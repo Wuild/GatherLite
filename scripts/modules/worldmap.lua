@@ -90,7 +90,7 @@ local WorldmapFilter = function(node)
     end
 
     -- check if the node type is should be ignored.
-    if GatherLite:IsIgnored(node.object) then
+    if GatherLite:IsIgnored(node.object) or GatherLite:IsFilteredBySkill(node.object) then
         return false
     end
     return true;

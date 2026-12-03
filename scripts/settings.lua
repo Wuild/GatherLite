@@ -122,6 +122,53 @@ local function hudSettings(profile, title, module, order, circular)
 end
 
 local tracking = {
+    skillFilterHeader = {
+        name = function()
+            return GatherLite:translate("settings.tracking.skill_filter")
+        end,
+        type = "header",
+        order = -3,
+    },
+    hideAboveSkill = {
+        name = function()
+            return GatherLite:translate("settings.tracking.hide_above_skill")
+        end,
+        desc = function()
+            return GatherLite:translate("settings.tracking.hide_above_skill.description")
+        end,
+        type = "toggle",
+        width = "full",
+        order = -2,
+        set = function(_, val)
+            GatherLite.db.char.skillFilter = GatherLite.db.char.skillFilter or {}
+            GatherLite.db.char.skillFilter.hideAboveSkill = val
+            GatherLite:Trigger("settings:update")
+        end,
+        get = function()
+            local filter = GatherLite.db and GatherLite.db.char and GatherLite.db.char.skillFilter
+            return filter and filter.hideAboveSkill == true or false
+        end,
+    },
+    hideGreyNodes = {
+        name = function()
+            return GatherLite:translate("settings.tracking.hide_grey")
+        end,
+        desc = function()
+            return GatherLite:translate("settings.tracking.hide_grey.description")
+        end,
+        type = "toggle",
+        width = "full",
+        order = -1,
+        set = function(_, val)
+            GatherLite.db.char.skillFilter = GatherLite.db.char.skillFilter or {}
+            GatherLite.db.char.skillFilter.hideGreyNodes = val
+            GatherLite:Trigger("settings:update")
+        end,
+        get = function()
+            local filter = GatherLite.db and GatherLite.db.char and GatherLite.db.char.skillFilter
+            return filter and filter.hideGreyNodes == true or false
+        end,
+    },
     header = {
         name = function()
             return GatherLite:translate("mining");
