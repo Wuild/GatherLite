@@ -479,6 +479,88 @@ GetNumLootItems = function() return 1 end
 sent("after-reload"); succeeded("after-reload"); event("LOOT_OPENED")
 check(personal.mining[1].loot[1].count == 4, "post-reload gather continues existing loot history")
 
+-- Low-skill node interaction learning via UI_ERROR_MESSAGE
+GameTooltip.IsForbidden = function() return false end
+GameTooltip.IsShown = function() return true end
+GameTooltipTextLeft1 = { GetText = function() return tooltipText end }
+GameTooltipTextLeft2 = { GetText = function() return skillText end }
+
+-- 1. Live world tooltip + matching Requires Mining (65) records Tin Vein
+position = { 0.31, 0.31, 1429 }
+owner, tooltipText, skillText = WorldFrame, "|cffffff00Tin Vein|r", nil
+event("UI_ERROR_MESSAGE", 50, "Requires Mining (65)")
+check(GatherLite:FindExistingNode("mining", 1429, 0.31, 0.31, 1732) ~= nil,
+    "low-skill click with live world tooltip records Tin Vein")
+
+-- 2. Mismatched required skill prevents mis-recording an adjacent node
+position = { 0.33, 0.33, 1429 }
+owner, tooltipText = WorldFrame, "Copper Vein"
+event("UI_ERROR_MESSAGE", 50, "Requires Mining (65)")
+check(GatherLite:FindExistingNode("mining", 1429, 0.33, 0.33, 1731) == nil,
+    "mismatched required skill does not mis-record hovered Copper Vein")
+
+-- 3. Mismatched profession (e.g. Herbalism error while hovering ore) is rejected
+event("UI_ERROR_MESSAGE", 50, "Requires Herbalism (1)")
+check(GatherLite:FindExistingNode("mining", 1429, 0.33, 0.33, 1731) == nil,
+    "wrong profession error does not record ore node")
+
+-- 4. Minimap tooltip hover never triggers world node learning
+position = { 0.35, 0.35, 1429 }
+owner, tooltipText = Minimap, "Tin Vein"
+GatherLite.ModifyTooltip(GameTooltip, nil, false, false)
+event("UI_ERROR_MESSAGE", 50, "Requires Mining (65)")
+check(GatherLite:FindExistingNode("mining", 1429, 0.35, 0.35, 1732) == nil,
+    "minimap tooltip does not falsely learn a world node")
+
+-- 5. Recently hovered world object (via TooltipDataType.Object) still records after tooltip hides
+position = { 0.37, 0.37, 1429 }
+owner = {}
+GameTooltip.IsShown = function() return false end
+GatherLite.ModifyTooltip(GameTooltip, { lines = { { leftText = "Mageroyal" } } }, false, true)
+event("UI_ERROR_MESSAGE", 50, "Requires Herbalism (50)")
+check(GatherLite:FindExistingNode("herbalism", 1429, 0.37, 0.37, 1620) ~= nil,
+    "recent world object hover records Mageroyal on low-skill click")
+
+-- 6. Expired hover window does not record stale nodes
+position = { 0.39, 0.39, 1429 }
+GatherLite.ModifyTooltip(GameTooltip, { lines = { { leftText = "Mageroyal" } } }, false, true)
+now = now + 5
+event("UI_ERROR_MESSAGE", 50, "Requires Herbalism (50)")
+check(GatherLite:FindExistingNode("herbalism", 1429, 0.39, 0.39, 1620) == nil,
+    "expired world object hover is ignored")
+
+-- 7. Positional/reversed locale format string (%2$d ... %1$s) and unlearned profession error
+position = { 0.41, 0.41, 1429 }
+ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI = "%2$d %1$s needed"
+GatherLite.ModifyTooltip(GameTooltip, { lines = { { leftText = "Iron Deposit" } } }, false, true)
+event("UI_ERROR_MESSAGE", 50, "125 Mining needed")
+check(GatherLite:FindExistingNode("mining", 1429, 0.41, 0.41, 1735) ~= nil,
+    "reversed positional GlobalString format records Iron Deposit")
+ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI = nil
+
+position = { 0.43, 0.43, 1429 }
+GatherLite.ModifyTooltip(GameTooltip, { lines = { { leftText = "Peacebloom" } } }, false, true)
+event("UI_ERROR_MESSAGE", 50, "Requires Herbalism")
+check(GatherLite:FindExistingNode("herbalism", 1429, 0.43, 0.43, 1618) ~= nil,
+    "unlearned profession error records hovered world herb")
+
+-- 8. Gamepad/controller softinteract target records node even without mouse tooltip
+position = { 0.45, 0.45, 1429 }
+UnitName = function(unit) return unit == "softinteract" and "Silver Vein" or nil end
+event("UI_ERROR_MESSAGE", 50, "Requires Mining (75)")
+check(GatherLite:FindExistingNode("mining", 1429, 0.45, 0.45, 1733) ~= nil,
+    "softinteract target records Silver Vein on low-skill click")
+
+-- 9. Secret error message and instance errors are safely ignored
+position = { 0.47, 0.47, 1429 }
+event("UI_ERROR_MESSAGE", 50, secret)
+inInstance = true
+event("UI_ERROR_MESSAGE", 50, "Requires Mining (75)")
+inInstance = false
+UnitName = nil
+check(GatherLite:FindExistingNode("mining", 1429, 0.47, 0.47, 1733) == nil,
+    "secret error messages and instance clicks are ignored")
+
 -- Runtime bug regressions: global leak, version check channels (#187), slash command, circularHUD tracking, skill modifier
 check(_G.dump == nil, "methods.lua must not leak a global dump function")
 

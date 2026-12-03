@@ -379,6 +379,7 @@ function GatherLite:OnInitialize()
     GatherLite:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", "EventHandler")
     GatherLite:RegisterEvent("UNIT_SPELLCAST_FAILED", "EventHandler")
     GatherLite:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED", "EventHandler")
+    GatherLite:RegisterEvent("UI_ERROR_MESSAGE", "EventHandler")
     GatherLite:RegisterEvent("LOOT_OPENED", "EventHandler")
     GatherLite:RegisterEvent("PLAYER_LOGIN", "EventHandler")
     GatherLite:RegisterEvent("ZONE_CHANGED", "EventHandler")
@@ -406,17 +407,18 @@ function GatherLite:RegisterGatheringTooltipHooks()
     local types = Enum and Enum.TooltipDataType
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall
         and types and types.MinimapMouseover and types.Object then
-        local function onNativeTooltip(tooltip, data)
-            if tooltip == GameTooltip then GatherLite.ModifyTooltip(tooltip, data) end
-        end
         -- The client rebuilds tracking tooltips on minimap updates.
-        TooltipDataProcessor.AddTooltipPostCall(types.MinimapMouseover, onNativeTooltip)
-        TooltipDataProcessor.AddTooltipPostCall(types.Object, onNativeTooltip)
+        TooltipDataProcessor.AddTooltipPostCall(types.MinimapMouseover, function(tooltip, data)
+            if tooltip == GameTooltip then GatherLite.ModifyTooltip(tooltip, data, false, false) end
+        end)
+        TooltipDataProcessor.AddTooltipPostCall(types.Object, function(tooltip, data)
+            if tooltip == GameTooltip then GatherLite.ModifyTooltip(tooltip, data, false, true) end
+        end)
         if hooksecurefunc and GameTooltip.SetMinimapMouseover then
             -- Use the finished tooltip as well when the native setter does not
             -- deliver a matching data callback or its title is only rendered.
             hooksecurefunc(GameTooltip, "SetMinimapMouseover", function(tooltip)
-                if tooltip:IsShown() and GatherLite.ModifyTooltip(tooltip, nil, true) then
+                if tooltip:IsShown() and GatherLite.ModifyTooltip(tooltip, nil, true, false) then
                     tooltip:Show()
                 end
             end)
@@ -427,9 +429,9 @@ function GatherLite:RegisterGatheringTooltipHooks()
     end
 end
 
-local lastTooltipName, lastTooltipObject
+local lastTooltipName, lastTooltipID, lastTooltipObject
 
-function GatherLite.ModifyTooltip(tooltip, data, nativeHover)
+function GatherLite.ModifyTooltip(tooltip, data, nativeHover, isWorldObject)
     tooltip = tooltip or GameTooltip
     local API = _GatherLite.API
     if tooltip.IsForbidden and tooltip:IsForbidden() then return end
@@ -450,22 +452,32 @@ function GatherLite.ModifyTooltip(tooltip, data, nativeHover)
     if name ~= lastTooltipName then
         lastTooltipName = name
         -- Tracking names can include an above/below indicator as an inline atlas.
-        local plainName = name:gsub("|A.-|a", ""):gsub("|T.-|t", "")
-            :gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]+:", ""):gsub("|r", "")
-        local id = GatherLite:findNodeType(plainName:match("^%s*(.-)%s*$"))
-        lastTooltipObject = id and GatherLite:GetNodeObject(id)
+        local plainName = _GatherLite.StripTooltipText(name)
+        lastTooltipID = GatherLite:findNodeType(plainName)
+        lastTooltipObject = lastTooltipID and GatherLite:GetNodeObject(lastTooltipID)
     end
     local object = lastTooltipObject
     if not object then return end
+
+    local deferLayout = data ~= nil or nativeHover
+    local owner
+    if isWorldObject == nil or not deferLayout then
+        owner = tooltip.GetOwner and tooltip:GetOwner()
+        if API.IsSecret(owner) then owner = nil end
+    end
+    if isWorldObject == nil then
+        isWorldObject = owner ~= nil and (owner == WorldFrame or owner == UIParent)
+    end
+    if isWorldObject and lastTooltipID then
+        GatherLite:RememberHoveredWorldNode(lastTooltipID, object)
+    end
+
     local requirement, profession = GatherLite:GetNodeSkillRequirement(object)
     if not requirement then return end
 
-    local deferLayout = data ~= nil or nativeHover
     nativeHover = deferLayout
     if not nativeHover then
-        local owner = tooltip.GetOwner and tooltip:GetOwner()
-        nativeHover = not API.IsSecret(owner) and owner
-            and (owner == Minimap or owner == WorldFrame or owner == UIParent)
+        nativeHover = owner ~= nil and (owner == Minimap or owner == WorldFrame or owner == UIParent)
     end
     local hasProfessionLine, hasRestrictedLine = false, false
     for i = 2, tooltip:NumLines() do
