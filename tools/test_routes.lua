@@ -902,7 +902,47 @@ do
     W:SetControllerTarget(W.tabs[1])
     input.scripts.OnGamePadButtonDown(input,"PAD1")
     assert(W.selectedTab==1 and W.frame:IsShown() and W.controllerNavigation:GetCurrentButton()==W.map)
+    assert(W.controllerNavigation.scroll==W.list,"map tab must default right-stick scroll to resource list")
     assert(W.controllerNavigation.scrollSpeed==0,"tab switch must stop held scrolling")
+
+    -- Better gamepad support: LT/RT & LB/RB tab switching, Back goes to parent map, resetSearch target, StaticPopup yield
+    input.scripts.OnGamePadButtonDown(input,"PADRTRIGGER")
+    assert(W.selectedTab==2 and W.controllerNavigation.scroll==W.settingsPanels[W.settingsCategory],
+        "RT must advance to Settings and bind category scroll")
+    input.scripts.OnGamePadButtonDown(input,"PADRSHOULDER")
+    assert(W.selectedTab==3,"RB on Settings must advance to What's New")
+    input.scripts.OnGamePadButtonDown(input,"PADLSHOULDER")
+    assert(W.selectedTab==2,"LB on What's New must return to Settings")
+    input.scripts.OnGamePadButtonDown(input,"PADLTRIGGER")
+    assert(W.selectedTab==1,"LT must return to World Map")
+
+    W.search:SetText("copper")
+    W:SetControllerTarget(W.search)
+    input.scripts.OnGamePadButtonDown(input,"PADDRIGHT")
+    input.scripts.OnGamePadButtonUp(input,"PADDRIGHT")
+    assert(W.controllerNavigation:GetCurrentButton()==W.resetSearch,"Right from search must focus clear button")
+    input.scripts.OnGamePadButtonDown(input,"PAD1")
+    assert(W.search:GetText()=="","confirm on resetSearch must clear query")
+
+    local oldMapInfo = C_Map.GetMapInfo
+    C_Map.GetMapInfo = function(id)
+        if id == 1429 then return { mapID = 1429, name = "Elwynn Forest", mapType = 3, parentMapID = 1415 } end
+        if id == 1415 then return { mapID = 1415, name = "Eastern Kingdoms", mapType = 2, parentMapID = 0 } end
+        return oldMapInfo(id)
+    end
+    W:SetMap(1429)
+    W:SetControllerTarget(W.map)
+    input.scripts.OnGamePadButtonDown(input,"PAD2")
+    assert(W.frame:IsShown() and W.mapID==1415,"Back on map focus must step up to parent map instead of closing window")
+    C_Map.GetMapInfo = oldMapInfo
+    W:SetMap(2)
+
+    local prevPopupVisible = StaticPopup_Visible
+    StaticPopup_Visible = function(which) return which == "GATHERLITE_CONFIRM_SETTING" end
+    assert(input.scripts.OnGamePadButtonDown(input,"PAD1") == true,
+        "GatherLite must yield gamepad buttons while a confirmation StaticPopup is open")
+    StaticPopup_Visible = prevPopupVisible
+
     W:ShowOnboarding(); assert(W.controllerNavigation:GetCurrentButton()==W.guide.next)
     assert(W.guide.info.text:find("Search by resource",1,true) and W.guide.info.text:find("Controller",1,true),"controller tip replaced feature explanation")
     input.scripts.OnGamePadButtonDown(input,"PAD2"); assert(not W.helpStep)

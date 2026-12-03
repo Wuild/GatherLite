@@ -12,14 +12,16 @@ function addon.WindowInput.Create(window)
     input:Hide()
     local highlight=CreateFrame("Frame",nil,input)
     highlight:EnableMouse(false)
-    addon.UI.Border(highlight)
+    addon.UI.Border(highlight, 1, .82, .2, 1, 2)
+    addon.UI.Background(highlight, 1, .82, .2, .12)
     highlight:Hide()
     local function usable()
         local nativeFrame=GamepadMode and GamepadMode.FrameControlsManager
             and GamepadMode.FrameControlsManager:GetActiveFrame()
+        local popupOpen=StaticPopup_Visible and StaticPopup_Visible("GATHERLITE_CONFIRM_SETTING")
         return owner:IsShown() and InputUtil and InputUtil.IsGamepadUIEnabled()
             and not (InCombatLockdown and InCombatLockdown())
-            and not nativeFrame
+            and not nativeFrame and not popupOpen
     end
     local function enabled(button)
         return button and button:IsVisible() and (not button.IsEnabled or button:IsEnabled())
@@ -54,7 +56,7 @@ function addon.WindowInput.Create(window)
         for _,tab in ipairs(window.tabs) do add(tab) end
         if window.helpStep then add(window.guide.OkayButton); add(window.guide.CloseButton) end
         if window.selectedTab==1 then
-            add(window.search); add(window.map); add(window.zoneFilter)
+            add(window.search); add(window.resetSearch); add(window.map); add(window.zoneFilter)
             for _,button in ipairs(window.categoryButtons or {}) do add(button) end
             for _,row in ipairs(window.rows) do add(row) end
             for _,button in ipairs({window.generate,window.previous,window.next,window.visibility,window.clear,window.open}) do add(button) end
@@ -253,6 +255,13 @@ function addon.WindowInput.Create(window)
         if dx~=0 or dy~=0 then addon.MapZoom.Pan(self.map,dx,dy) end
         self:ShowControllerMapCursor()
     end
+    local function stepTab(delta)
+        if window.controllerMenu or window.editSlider or window.helpStep then return end
+        local count=#(window.tabs or {})
+        if count<2 then return end
+        local nextTab=((window.selectedTab or 1)-1+delta)%count+1
+        window:SelectTab(nextTab)
+    end
     local function dispatch(key,down)
         if not usable() then return true end
         for i=#groups,1,-1 do
@@ -262,8 +271,14 @@ function addon.WindowInput.Create(window)
         if not down then if held==key then held=nil end; return false end
         if directions[key] then held,delay=key,.35; move(directions[key])
         elseif key==(GAMEPAD_FACE_BOTTOM or "PAD1") then click()
+        elseif key==(GAMEPAD_LEFT_TRIGGER or "PADLTRIGGER") or key==(GAMEPAD_SHOULDER_LEFT or "PADLSHOULDER") then
+            stepTab(-1)
+        elseif key==(GAMEPAD_RIGHT_TRIGGER or "PADRTRIGGER") or key==(GAMEPAD_SHOULDER_RIGHT or "PADRSHOULDER") then
+            stepTab(1)
         elseif key==(GAMEPAD_FACE_RIGHT or "PAD2") then
             if window.controllerMenu then closeMenu()
+            elseif window.selectedTab==1 and current==window.map and window.parentMap and not window.helpStep then
+                window:SetMap(window.parentMap)
             elseif window.selectedTab==2 and not window.editSlider and current~=window.settingsButtons[window.settingsCategory] then
                 select(window.settingsButtons[window.settingsCategory])
             else owner:SmartNavigationCloseHandler() end

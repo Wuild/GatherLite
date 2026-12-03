@@ -323,6 +323,7 @@ function Window:CreateMap(page)
         self.search:SetText(""); self.search:ClearFocus()
     end)
     resetSearch:SetPoint("RIGHT",-7,0)
+    self.resetSearch=resetSearch
     self.resourceCategory="all"
     local categoryBar, categoryButtons=UI.ResourceCategories(sidebar,248,36,7,function(key)
         self.resourceCategory=key
