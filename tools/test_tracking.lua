@@ -126,20 +126,26 @@ LibStub = setmetatable({ NewLibrary = function(_, name) libraries[name] = {}; re
         return assert(libraries[name], name)
     end })
 local menuOwner
+local function menuDescription(items)
+    return {
+        CreateTitle = function(_, title) items[#items + 1] = { text = title } end,
+        CreateCheckbox = function(_, text, isSelected, onSelect, data)
+            items[#items + 1] = { text = text,
+                checked = function() return isSelected(data) end,
+                func = function() onSelect(data) end }
+        end,
+        CreateDivider = function() items[#items + 1] = { divider = true } end,
+        CreateButton = function(_, text, func)
+            local item = { text = text, func = func, children = {} }
+            items[#items + 1] = item
+            return menuDescription(item.children)
+        end,
+    }
+end
 MenuUtil = {
     CreateContextMenu = function(owner, generator)
         menuOwner = owner
-        local root = {
-            CreateTitle = function(_, title) menu[#menu + 1] = { text = title } end,
-            CreateCheckbox = function(_, text, isSelected, onSelect, data)
-                menu[#menu + 1] = { text = text,
-                    checked = function() return isSelected(data) end,
-                    func = function() onSelect(data) end }
-            end,
-            CreateDivider = function() menu[#menu + 1] = { divider = true } end,
-            CreateButton = function(_, text, func) menu[#menu + 1] = { text = text, func = func } end,
-        }
-        generator(owner, root)
+        generator(owner, menuDescription(menu))
     end,
 }
 local closedMenus = 0
@@ -315,7 +321,7 @@ local minimapDrawer = makeFrame(UIParent)
 local groupedMinimapButton = makeFrame(minimapDrawer)
 local function click(target, index)
     menu = {}
-    if target == "minimap" then
+    if target == "minimap" or target == "launcher" then
         minimapDrawer:Show()
         minimapButton.OnClick(groupedMinimapButton, "LeftButton")
         -- Minimap drawers can hide on mouse-down, before the menu receives mouse-up.
@@ -329,7 +335,15 @@ local function click(target, index)
         GatherLiteWorldmapButton.scripts.OnClick(GatherLiteWorldmapButton, "RightButton")
         assert(menuOwner == GatherLiteWorldmapButton, "worldmap menu lost its button owner")
     end
-    local button = menu[index + 1]
+    local button
+    if target == "minimap" then
+        local submenu = menu[7]
+        assert(submenu and submenu.text == "Minimap settings", "launcher must expose minimap tracking")
+        button = submenu.children[index]
+    else
+        assert(menu[1].text == "Map settings", "world map tracking menu must identify its scope")
+        button = menu[index + 1]
+    end
     assert(button and button.func, "missing menu callback")
     local checked = button.checked()
     -- Pins have no click action. Even a raised minimap or a recycled pin must
@@ -377,7 +391,11 @@ for i, kind in ipairs(kinds) do
     option.set(nil, false)
     assert(count("minimap", objects[i]) == 0 and count("worldmap", objects[i]) == 1,
         "per-map settings are not independent")
-    worldOption.set(nil, false)
+    click("launcher", i)
+    assert(not worldOption.get() and count("worldmap", objects[i]) == 0,
+        "launcher checkbox did not update world map settings and pins")
+    assert(not option.get() and count("minimap", objects[i]) == 0,
+        "world map launcher checkbox changed minimap tracking")
 end
 -- Moving toward a known location leaves an outline; moving away restores its icon.
 local circle = "Interface\\AddOns\\GatherLite\\icons\\track_circle"

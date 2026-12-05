@@ -29,7 +29,7 @@ Use **/gathergps** or **/gatherhud** to toggle the corresponding overlay. Under 
 - **Hide / Show route** toggles route lines; **Clear** removes them.
 - **Settings** adjusts map markers, resource filters, and other preferences. Changes save automatically.
 
-On the world map, **left-click** the GatherLite button below the map pin to toggle the resource pane. **Right-click** it for map tracking filters. On the minimap, **left-click** opens minimap tracking filters and **right-click** opens the GatherLite window. Hover markers for details and gathering history.
+On the world map, **left-click** the GatherLite button below the map pin to toggle the resource pane. **Right-click** it for map tracking filters. On the minimap, **left-click** opens world map tracking filters with a **Minimap settings** submenu for minimap filters. **Right-click** opens the GatherLite window. Hover markers for details and gathering history.
 
 Select resources to show the zone arrows at the bottom left of the world map. **Generate zone route** calculates a route for the zone shown there. With OpenMap, gathering pins load from the visible area, including neighboring zones. Individual markers appear at 7× zoom by default. You can change the minimum zoom in World Map settings. Dense views load markers in batches.
 
