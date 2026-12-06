@@ -85,6 +85,12 @@ between navigations. There is no direct HTTP or headless fallback. The browser
 does not interact with CAPTCHA controls. The old `--browser` and
 `--browser-headed` flags remain accepted for compatibility and are unnecessary.
 
+After a completed scheduled refresh, use `python tools/prune_wowhead_cache.py`
+on Linux to preview old caches, then add `--apply` to remove them. Cleanup
+keeps the two newest date-named refresh directories and shares the scheduled
+refresh locks. The default `forever` cache, manually named caches and browser
+environment are kept.
+
 ## Validate changes
 
 ```sh

@@ -597,19 +597,13 @@ function Window:CreateChangelog(page)
     scroll:SetPoint("TOPLEFT",28,-90); scroll:SetPoint("BOTTOMRIGHT",-42,20)
     self.changelogScroll=scroll
     local sections={
-        {"GATHERING AND MINIMAP",{
-            "Replace nearby resource icons with customizable hollow rings. Icons return when you move outside the nearby distance.",
-            "Optionally hide mining and herbalism nodes above your skill level or nodes that have gone grey.",
-            "GatherLite can record known nodes when you try to gather them with insufficient profession skill.",
+        {"FOREVER GATHERING DATABASE",{
+            "Added 632 verified locations across 314 herb, 257 mining, and 61 container spawns. The database now contains 39,504 locations.",
         }},
-        {"WORLD MAP AND CONTROLLER",{
-            "Improved gamepad navigation, focus visibility, and pin hover on continent maps.",
-            "Improved map and settings layout, including slider values and sidebar search.",
-            "Reduced interference with Blizzard map controls in combat and improved marker placement and hover on the OpenMap combat canvas.",
-        }},
-        {"GENERAL FIXES",{
-            "Fixed repeated version-check messages, restored the debugging slash command, and corrected skill bonus handling.",
-            "Added the GatherLite icon to the addon list.",
+        {"SETTINGS AND MINIMAP",{
+            "Reorganized Settings and added previews for world map and minimap markers.",
+            "Choose a minimap marker style in one menu, including an option to show every marker as a ring.",
+            "Minimap pins stay stable when settings change and recover when position data returns or you change instances.",
         }},
     }
     local y=0
