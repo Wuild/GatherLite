@@ -11,7 +11,7 @@ local minimapIcon = LibStub("LibDataBroker-1.1"):NewDataObject("GatherLiteMinima
     OnClick = function(_, button)
         if button == "LeftButton" then
             -- Button drawers can hide the launcher before the menu receives the click.
-            GatherLite:OpenTrackingMenu(UIParent, "minimap")
+            GatherLite:OpenTrackingMenu(UIParent, "worldmap", true)
         elseif button == "RightButton" then
             if not GatherLite:IsGamepadUI() then Menu.GetManager():CloseMenus() end
             GatherLite:ShowSettings()
