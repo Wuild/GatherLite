@@ -513,10 +513,18 @@ source.setup = function()
         if allowed then node.loadedWorldmap = CreateWorldmapNode(node) ~= nil end
     end)
 
+    local mapWatcher = WorldMapFrame and CreateFrame("Frame", nil, WorldMapFrame)
+    if mapWatcher and mapWatcher.SetScript and frame.Show and frame.Hide then
+        mapWatcher:SetScript("OnShow", function() frame:Show() end)
+        mapWatcher:SetScript("OnHide", function() frame:Show() end)
+        if not WorldMapFrame:IsVisible() then frame:Hide() end
+    end
+
     frame:SetScript("OnUpdate", function(_, elapsed)
         local openMap = _GatherLite.OpenMap
-        if next(privatePins) and WorldMapFrame:IsVisible() then updatePrivatePins() end
-        if openMap and WorldMapFrame:IsVisible() and openMap:IsStitched() then
+        local visible = WorldMapFrame:IsVisible()
+        if visible and next(privatePins) then updatePrivatePins() end
+        if openMap and visible and openMap:IsStitched() then
             if not stitchedWasOpen then
                 HideZoneList()
                 if _GatherLite.MapHover then _GatherLite.MapHover:Clear() end
@@ -527,15 +535,16 @@ source.setup = function()
             return
         end
         if stitchedWasOpen then
-            if not WorldMapFrame:IsVisible() then
+            if not visible then
                 openMap:Park()
+                if frame.Hide then frame:Hide() end
                 return
             end
             openMap:Clear()
             stitchedWasOpen = false
         end
-        source.UpdateZoneList(elapsed)
-        if WorldMapFrame:IsVisible() then
+        if visible then
+            source.UpdateZoneList(elapsed)
             local mapID = WorldMapFrame.mapID
             if not mapID and WorldMapFrame.GetMapID then
                 mapID = WorldMapFrame:GetMapID()
@@ -551,11 +560,15 @@ source.setup = function()
                 worldmapOpen, worldmapID = true, mapID
                 ResetWorldmap()
             end
-        elseif worldmapOpen then
-            worldmapOpen = false
-            -- Clear on the addon update frame outside Blizzard's map hide handler.
-            if _GatherLite.MapHover then _GatherLite.MapHover:Clear() end
-            UnloadWorldmap()
+        else
+            HideZoneList()
+            if worldmapOpen then
+                worldmapOpen = false
+                -- Clear on the addon update frame outside Blizzard's map hide handler.
+                if _GatherLite.MapHover then _GatherLite.MapHover:Clear() end
+                UnloadWorldmap()
+            end
+            if frame.Hide then frame:Hide() end
         end
     end)
 
