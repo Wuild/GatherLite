@@ -61,6 +61,8 @@ function Routes:GetViewport(map, stitched)
         top, top + scroll:GetHeight() / (height * scale)
 end
 
+local function identityProject(point) return point.u, point.v end
+
 local function stitchedProjection(api, zone, host)
     local u1, v1 = api.WorldFromMap(zone, 0, 0)
     local u2, v2 = api.WorldFromMap(zone, 1, 1)
@@ -93,7 +95,7 @@ function Routes:DrawOnCanvas(frame, map, object, stitched)
             if stitched and route.mapID ~= mapID then
                 project = stitchedProjection(stitched, route.mapID, mapID)
             else
-                project = function(point) return point.u, point.v end
+                project = identityProject
             end
             if project then
                 state = state or {}
@@ -184,21 +186,24 @@ function Routes:DrawNearby(frame, viewport, route, px, py, radius, facing, clip)
     if not route then self:FinishLines(frame, 0); return end
     clip = clip or Planner.ClipCircle
     local cos, sin = math.cos(facing), math.sin(facing)
-    local function project(point)
-        local dx, dy = (px - point.x) / radius, (py - point.y) / radius
-        return dx * cos - dy * sin, dx * sin + dy * cos
-    end
     local width, height, count = viewport:GetWidth()/2, viewport:GetHeight()/2, 0
     local geometry = route.geometry or route.points
-    local segments = route.geometry and #geometry - 1 or #geometry
-    for i = 1, segments do
-        local point = geometry[i]
-        local x1, y1 = project(point)
-        local x2, y2 = project(geometry[i % #geometry + 1])
-        x1, y1, x2, y2 = clip(x1, y1, x2, y2)
-        if x1 then
-            count = count + 1
-            self:DrawLine(frame, count, width*(1+x1), -height*(1+y1), width*(1+x2), -height*(1+y2))
+    local total = #geometry
+    local segments = route.geometry and total - 1 or total
+    if segments >= 1 then
+        local first = geometry[1]
+        local dx1, dy1 = (px - first.x) / radius, (py - first.y) / radius
+        local px1, py1 = dx1 * cos - dy1 * sin, dx1 * sin + dy1 * cos
+        for i = 1, segments do
+            local nextPoint = geometry[i % total + 1]
+            local dx2, dy2 = (px - nextPoint.x) / radius, (py - nextPoint.y) / radius
+            local px2, py2 = dx2 * cos - dy2 * sin, dx2 * sin + dy2 * cos
+            local x1, y1, x2, y2 = clip(px1, py1, px2, py2)
+            if x1 then
+                count = count + 1
+                self:DrawLine(frame, count, width*(1+x1), -height*(1+y1), width*(1+x2), -height*(1+y2))
+            end
+            px1, py1 = px2, py2
         end
     end
     self:FinishLines(frame, count)

@@ -394,10 +394,11 @@ function Window:CreateMap(page)
         if self.object and self.object.type=="fish" then
             addon.Fishing.visible=not addon.Fishing.visible
             addon.Fishing:Refresh(); self:DrawMap()
+            self:RefreshRoute()
         else
             GatherLite.db.char.routeVisible=GatherLite.db.char.routeVisible==false
+            Routes:Notify()
         end
-        self:RefreshRoute()
     end)
     self.visibility:SetPoint("BOTTOMLEFT",10,10)
     self.clear=UI.Button(card,T("window.action.clear"),76,function()

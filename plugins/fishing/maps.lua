@@ -57,19 +57,46 @@ function Fishing:Select(object)
     GatherLite.db.char.fishItem=object and object.itemID or nil
     self:Refresh()
 end
+local function fishingModes()
+    local selected = Fishing.object
+    if selected and not Fishing.visible then return false, false end
+    local db = GatherLite.db
+    if not db then return false, false end
+    local worldOptions, miniOptions = db.profile.worldmap, db.profile.minimap
+    -- Explicit searches show the chosen fish. Otherwise use each map's Fishing filter.
+    local reference = selected or db.global.usePredefined
+    local worldEnabled = reference and worldOptions.enabled and
+        (selected or (not addon.worldMapRouteSelection and GatherLite:GetNodeTracking("worldmap", "fishing"))) and true or false
+    local miniEnabled = reference and miniOptions.enabled and
+        (selected or GatherLite:GetNodeTracking("minimap", "fishing")) and true or false
+    return worldEnabled, miniEnabled
+end
+
+function Fishing:SyncDriver()
+    local driver = self.driver
+    if not driver or not driver.Show or not driver.Hide then return end
+    if not self.restored then driver:Show(); return end
+    local worldEnabled, miniEnabled = fishingModes()
+    if not worldEnabled then self.lastWorld = false end
+    local worldShown = WorldMapFrame and WorldMapFrame:IsShown()
+    if miniEnabled or (worldEnabled and (worldShown or self.lastWorld)) then
+        driver:Show()
+    else
+        driver:Hide()
+    end
+end
+
 function Fishing:Refresh()
     self:ClearPins()
     local selected=self.object
-    if selected and not self.visible then return end
+    local worldEnabled, miniEnabled = fishingModes()
+    if not worldEnabled and not miniEnabled then
+        self:SyncDriver()
+        return
+    end
     local worldOptions,miniOptions=GatherLite.db.profile.worldmap,GatherLite.db.profile.minimap
-    -- Explicit searches show the chosen fish. Otherwise use each map's Fishing filter.
-    local reference=selected or GatherLite.db.global.usePredefined
-    local worldEnabled=reference and worldOptions.enabled and
-        (selected or (not addon.worldMapRouteSelection and GatherLite:GetNodeTracking("worldmap","fishing")))
-    local miniEnabled=reference and miniOptions.enabled and
-        (selected or GatherLite:GetNodeTracking("minimap","fishing"))
-    if not worldEnabled and not miniEnabled then return end
     local worldMap=WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame:GetMapID()
+    self.lastWorld = worldEnabled and worldMap or false
     local mapInfoCache={}
     local function getMapInfo(id)
         local cached=mapInfoCache[id]
@@ -175,16 +202,24 @@ function Fishing:Refresh()
             end
         end
     end
+    self:SyncDriver()
 end
 function Fishing.setup()
     GatherLite:On("worldmap:route-selection",function() Fishing:Refresh() end)
     GatherLite:On("settings:update",function() Fishing:Refresh() end)
-    local frame,elapsedTotal,restored,lastWorld,lastPlayer=CreateFrame("Frame"),0,false
+    -- Child watcher wakes the driver on WorldMap visibility changes without hooking WorldMapFrame.
+    local mapWatcher = WorldMapFrame and CreateFrame("Frame", nil, WorldMapFrame)
+    local frame,elapsedTotal,lastPlayer=CreateFrame("Frame"),0
+    Fishing.driver, Fishing.restored, Fishing.lastWorld = frame, false, nil
+    if mapWatcher and mapWatcher.SetScript and frame.Show and frame.Hide then
+        mapWatcher:SetScript("OnShow", function() Fishing:SyncDriver() end)
+        mapWatcher:SetScript("OnHide", function() Fishing:SyncDriver() end)
+    end
     frame:SetScript("OnUpdate",function(_,elapsed)
         if not GatherLite:IsLoaded() then return end
         local refresh=false
-        if not restored then
-            restored=true
+        if not Fishing.restored then
+            Fishing.restored=true
             for _,fish in ipairs(addon.fishDB) do
                 if fish.itemID==GatherLite.db.char.fishItem then Fishing.object=fish; break end
             end
@@ -192,25 +227,35 @@ function Fishing.setup()
             lastPlayer=player
             refresh=true
         end
-        -- Match gathering pins: opening, closing and browsing maps react next frame.
-        local world=WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame:GetMapID()
-        if world~=lastWorld then
-            lastWorld=world
-            local showWorld=(Fishing.object~=nil) or (GatherLite.db.global.usePredefined
-                and GatherLite.db.profile.worldmap.enabled
-                and GatherLite:GetNodeTracking("worldmap","fishing"))
-            if showWorld then refresh=true end
-        end
-        -- Player-zone polling stays throttled; unchanged maps never rebuild pins.
-        elapsedTotal=elapsedTotal+elapsed
-        if elapsedTotal>=.25 then
-            elapsedTotal=0
-            local _,_,player=HBD:GetPlayerZonePosition()
-            if player~=lastPlayer then
-                lastPlayer=player
+        local worldEnabled, miniEnabled = fishingModes()
+        if worldEnabled then
+            -- Match gathering pins: opening, closing and browsing maps react next frame.
+            local world=WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame:GetMapID()
+            if world~=Fishing.lastWorld then
+                Fishing.lastWorld=world
                 refresh=true
             end
+        else
+            Fishing.lastWorld=false
         end
-        if refresh then Fishing:Refresh() end
+        -- Player-zone polling stays throttled; unchanged maps never rebuild pins.
+        if miniEnabled then
+            elapsedTotal=elapsedTotal+elapsed
+            if elapsedTotal>=.25 then
+                elapsedTotal=0
+                local _,_,player=HBD:GetPlayerZonePosition()
+                if player~=lastPlayer then
+                    lastPlayer=player
+                    refresh=true
+                end
+            end
+        else
+            elapsedTotal=0
+        end
+        if refresh then
+            Fishing:Refresh()
+        else
+            Fishing:SyncDriver()
+        end
     end)
 end

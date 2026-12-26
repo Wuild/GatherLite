@@ -53,14 +53,27 @@ local function update(state,pins,cursor,viewport,world,object,nativeGamepadCurso
         end
     end
 end
+local function gamepadEnabled()
+    return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+end
+function Hover:SyncDriver()
+    local driver=self.driver
+    if not driver or not driver.Show or not driver.Hide then return end
+    if self.current or (WorldMapFrame and WorldMapFrame:IsVisible() and gamepadEnabled()) then
+        driver:Show()
+    else
+        driver:Hide()
+    end
+end
 function Hover:Update()
     local map=WorldMapFrame
     local scroll=map.ScrollContainer
-    if not map:IsVisible() or not InputUtil or not InputUtil.IsGamepadUIEnabled
-        or not InputUtil.IsGamepadUIEnabled()
+    if not map:IsVisible() or not gamepadEnabled()
         or not map.IsMapFocused or not map:IsMapFocused()
         or not scroll or not scroll.GetGamepadCursorPosition then
-        self:Clear(); return
+        self:Clear()
+        if not map:IsVisible() or not gamepadEnabled() then self:SyncDriver() end
+        return
     end
     -- Decorative/highlight/player pins also appear in currentPoIPins. Only
     -- yield when a native pin is actually displaying its own tooltip.
@@ -72,8 +85,7 @@ end
 function Hover:UpdateWindow(window)
     if not window.mapCursor or not window.mapCursor:IsVisible()
         or not window.controllerNavigation or window.controllerNavigation:GetCurrentButton()~=window.map
-        or not InputUtil or not InputUtil.IsGamepadUIEnabled
-        or not InputUtil.IsGamepadUIEnabled() then
+        or not gamepadEnabled() then
         self:ClearWindow(); return
     end
     update(self.windowState,window.pins,window.mapCursor,window.mapOverlay,false,window.object)
@@ -81,6 +93,7 @@ end
 function Hover:Register(pin,world)
     self.pins[pin]=world and true or nil
     if self.current==pin then self:Clear() end
+    if not world then return end
     if not self.hooked then
         self.hooked=true
         local elapsedTotal=0
@@ -92,8 +105,22 @@ function Hover:Register(pin,world)
             -- Use an addon-owned update frame so we never attach scripts to WorldMapFrame.
             self.driver=CreateFrame("Frame")
             self.driver:SetScript("OnUpdate",onUpdate)
+            if self.driver.RegisterEvent then
+                self.driver:RegisterEvent("GAME_PAD_ACTIVE_CHANGED")
+                self.driver:RegisterEvent("GAME_PAD_CONNECTED")
+                self.driver:RegisterEvent("GAME_PAD_DISCONNECTED")
+                self.driver:SetScript("OnEvent",function() self:SyncDriver() end)
+            end
+            if WorldMapFrame and self.driver.Show and self.driver.Hide then
+                local watcher=CreateFrame("Frame",nil,WorldMapFrame)
+                if watcher and watcher.SetScript then
+                    watcher:SetScript("OnShow",function() self:SyncDriver() end)
+                    watcher:SetScript("OnHide",function() self:SyncDriver() end)
+                end
+            end
         else
             WorldMapFrame:HookScript("OnUpdate",onUpdate)
         end
     end
+    self:SyncDriver()
 end

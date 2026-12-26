@@ -378,9 +378,20 @@ function GatherLite:OnInitialize()
     self.db.RegisterCallback(self, "OnProfileReset", "RefreshProfile")
 
     GatherLite:RegisterEvent("UNIT_SPELLCAST_SENT", "EventHandler")
-    GatherLite:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", "EventHandler")
-    GatherLite:RegisterEvent("UNIT_SPELLCAST_FAILED", "EventHandler")
-    GatherLite:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED", "EventHandler")
+    local spellcastFrame = CreateFrame and CreateFrame("Frame")
+    if spellcastFrame and spellcastFrame.RegisterUnitEvent then
+        spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+        spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+        spellcastFrame:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+        spellcastFrame:SetScript("OnEvent", function(_, event, ...)
+            GatherLite:EventHandler(event, ...)
+        end)
+        self.spellcastFrame = spellcastFrame
+    else
+        GatherLite:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", "EventHandler")
+        GatherLite:RegisterEvent("UNIT_SPELLCAST_FAILED", "EventHandler")
+        GatherLite:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED", "EventHandler")
+    end
     GatherLite:RegisterEvent("UI_ERROR_MESSAGE", "EventHandler")
     GatherLite:RegisterEvent("LOOT_OPENED", "EventHandler")
     GatherLite:RegisterEvent("PLAYER_LOGIN", "EventHandler")

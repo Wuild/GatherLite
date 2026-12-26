@@ -104,3 +104,37 @@ InputUtil=inputUtil
 H:UpdateWindow(w); assert(H.windowState.current==b,"hover did not recover when gamepad API returned")
 H:ClearWindow()
 print("Missing gamepad API passed: world-map update hook, window hover, cleanup and recovery")
+
+-- The hover update driver stays hidden when WorldMap is closed or gamepad UI is off.
+do
+    local gatedAddon={}
+    local watcher
+    local origCreateFrame=CreateFrame
+    CreateFrame=function(_,_,parent)
+        local f={scripts={},events={},shown=true,parent=parent}
+        function f:SetScript(ev,fn) self.scripts[ev]=fn end
+        function f:RegisterEvent(ev) self.events[ev]=true end
+        function f:Show() self.shown=true end
+        function f:Hide() self.shown=false end
+        function f:IsShown() return self.shown end
+        if parent==WorldMapFrame then watcher=f end
+        return f
+    end
+    assert(loadfile("scripts/maps/hover.lua"))("GatherLite",gatedAddon)
+    local G=gatedAddon.MapHover
+    enabled=false; WorldMapFrame.visible=false
+    G:Register(a,false)
+    assert(not G.driver,"minimap pin registration must not create world-map hover driver")
+    G:Register(a,true)
+    assert(G.driver and not G.driver:IsShown(),"hover driver must stay hidden when map is closed")
+    assert(not WorldMapFrame.scripts.OnHide and not WorldMapFrame.scripts.OnUpdate,
+        "hover driver gating must not hook WorldMapFrame scripts")
+    WorldMapFrame.visible=true; watcher.scripts.OnShow(watcher)
+    assert(not G.driver:IsShown(),"hover driver must stay hidden when gamepad UI is disabled")
+    enabled=true; G.driver.scripts.OnEvent(G.driver,"GAME_PAD_ACTIVE_CHANGED")
+    assert(G.driver:IsShown(),"hover driver must wake on gamepad activation while map is visible")
+    WorldMapFrame.visible=false; watcher.scripts.OnHide(watcher)
+    assert(not G.driver:IsShown(),"hover driver must hide immediately when closed with no active hover")
+    CreateFrame=origCreateFrame
+    print("Hover driver gating passed: idle hide, gamepad wake, map close sleep and zero WorldMap hooks")
+end

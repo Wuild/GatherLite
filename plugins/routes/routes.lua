@@ -133,7 +133,21 @@ function Routes:RecommendedZones(locations, completed)
     return self:SortedZones(locations, scores)
 end
 
+function Routes:SyncDriver()
+    local driver = self.driver
+    if not driver or not driver.Show or not driver.Hide then return end
+    local visible = not GatherLite.db or not GatherLite.db.char or GatherLite.db.char.routeVisible ~= false
+    local hasRoute = visible and (self.active or (self.byMap and self.byMap[self.bestMapID])) ~= nil
+    if not self.restored or self.worker or hasRoute then
+        driver:Show()
+    else
+        if self.Draw then self:Draw(0) end
+        driver:Hide()
+    end
+end
+
 function Routes:Notify()
+    self:SyncDriver()
     if addon.Window then addon.Window:RefreshRoute() end
     local sidebar = GatherLite.modules and GatherLite.modules.worldMapSidebar
     if sidebar then sidebar:RefreshProgress() end
@@ -320,11 +334,12 @@ function Routes:Tick()
 end
 
 function Routes.setup()
-    local frame, restored = CreateFrame("Frame"), false
+    local frame = CreateFrame("Frame")
+    Routes.driver, Routes.restored = frame, false
     frame:SetScript("OnUpdate", function(_, elapsed)
         if not GatherLite:IsLoaded() then return end
-        if not restored then
-            restored = true
+        if not Routes.restored then
+            Routes.restored = true
             local objects={}
             for _,id in ipairs(GatherLite.db.char.routeObjects or {GatherLite.db.char.routeObject}) do
                 local object=GatherLite:GetNodeObject(id)
@@ -340,6 +355,7 @@ function Routes.setup()
                     Routes:Generate(object,mapID,onlyMapID or (legacy and mapID or nil))
                 end
             else GatherLite.db.char.savedRoute=nil end
+            Routes:SyncDriver()
         end
         Routes:Tick()
         Routes:Draw(elapsed)

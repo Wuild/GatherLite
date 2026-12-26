@@ -448,6 +448,8 @@ function Sidebar.setup()
         if Routes.object ~= object or Routes.onlyMapID ~= id or not Routes.active or self.routeDirty then
             self.routeDirty = false
             Routes:Generate(object, id, id)
+        else
+            Routes:Notify()
         end
         self:RefreshActions()
     end)
@@ -551,6 +553,7 @@ function Sidebar.setup()
             -- Avoid releasing edit-box focus inside Blizzard's gamepad close handler.
             if wasVisible then self.search:ClearFocus() end
             wasVisible = false
+            if driver.Hide then driver:Hide() end
             return
         end
         wasVisible = true
@@ -559,6 +562,13 @@ function Sidebar.setup()
         elapsed = 0
         self:Update()
     end)
+    -- Wake the update driver on WorldMap visibility changes without hooking WorldMapFrame.
+    local mapWatcher = CreateFrame("Frame", nil, map)
+    if mapWatcher and mapWatcher.SetScript and driver.Show and driver.Hide then
+        mapWatcher:SetScript("OnShow", function() elapsed = .15; driver:Show() end)
+        mapWatcher:SetScript("OnHide", function() driver:Show() end)
+        if not map:IsVisible() then driver:Hide() end
+    end
     local reference = GatherLite.db.global.usePredefined
     GatherLite:On("settings:update", function()
         local enabled = GatherLite.db.global.usePredefined
